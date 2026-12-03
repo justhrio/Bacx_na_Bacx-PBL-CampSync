@@ -358,10 +358,14 @@ function leadTime(d?: string) {
   return h <= 48 ? `In ${Math.round(h)}h` : `In ${Math.round(h / 24)}d`;
 }
 
-const formatDate = (d?: string) =>
-  d
-    ? new Date(`${d}T00:00:00`).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" })
-    : "No date set";
+const formatDate = (d?: string) => {
+  if (!d) return "No date set";
+  const raw = d.trim();
+  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(`${raw}T00:00:00`) : new Date(raw);
+  return Number.isNaN(parsed.getTime())
+    ? raw
+    : parsed.toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
+};
 
 const nameFromEmail = (email: string) =>
   (email.split("@")[0] || "Department Head").replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
