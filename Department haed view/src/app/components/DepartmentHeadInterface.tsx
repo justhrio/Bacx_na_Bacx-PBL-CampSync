@@ -1488,7 +1488,7 @@ function ProposalApprovalsView({
             {triageLoading ? (
               <>
                 <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                Triaging queue with AI…
+                Running Priority Queue...
               </>
             ) : (
               <>
