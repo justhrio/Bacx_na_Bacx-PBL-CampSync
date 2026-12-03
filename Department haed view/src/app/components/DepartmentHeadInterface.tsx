@@ -809,6 +809,7 @@ export function DepartmentHeadInterface({
   };
   const [events, setEvents] = useState<EventRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [usingSample, setUsingSample] = useState(false);
   const [surveys, setSurveys] = useState<EventSurvey[]>([]);
 
   const displayName = currentUser?.fullName?.trim() || "Department Head";
@@ -935,7 +936,6 @@ export function DepartmentHeadInterface({
     return () => {
       supabase.removeChannel(channel);
     };
-  }, []);
   }, []);
 
   const pendingCount = events.filter(
