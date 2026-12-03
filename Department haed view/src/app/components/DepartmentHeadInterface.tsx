@@ -1493,7 +1493,7 @@ function ProposalApprovalsView({
             ) : (
               <>
                 <Sparkles className="size-3.5" aria-hidden="true" />
-                AI Priority Triage Queue
+                Run Priority Queueing
               </>
             )}
           </button>
