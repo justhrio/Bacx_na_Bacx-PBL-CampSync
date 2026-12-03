@@ -817,16 +817,16 @@ export function DepartmentHeadInterface({
         .from("events")
         .select("*")
         .order("event_id", { ascending: false });
-      if (error || !data || data.length === 0) {
-        setEvents(SAMPLE_EVENTS);
-        setUsingSample(true);
+      if (error || !data) {
+        setEvents([]);
+        setUsingSample(false);
       } else {
         setEvents(data as EventRecord[]);
         setUsingSample(false);
       }
     } catch {
-      setEvents(SAMPLE_EVENTS);
-      setUsingSample(true);
+      setEvents([]);
+      setUsingSample(false);
     }
     setLoading(false);
   };
