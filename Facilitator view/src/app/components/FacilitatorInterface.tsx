@@ -408,7 +408,7 @@ export function FacilitatorInterface({
       editingEvent && (existingCarriedFiles.length > 0 || Boolean(editingEvent.document_path));
 
     if (!apfFile && !hasExistingDocument) {
-      alert("Missing Required Document: Please attach the Signed APF Form (SAO-TEMP1) before submitting.");
+      alert("Missing Required Document: Please attach the Signed APF Form before submitting.");
       return;
     }
 
