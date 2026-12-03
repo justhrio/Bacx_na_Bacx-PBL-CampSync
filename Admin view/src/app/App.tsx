@@ -2870,7 +2870,12 @@ export function CoordinatorInterface({
       if (reviewFilter === "PENDING") {
         setSelectedEventId(null);
       }
-       const handlePublishAnnouncement = async (e: React.FormEvent) => {
+      await fetchQueue();
+    }
+    setActionLoading(false);
+  };
+
+  const handlePublishAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!annTitle.trim() || !annContent.trim()) return;
 
@@ -2908,11 +2913,6 @@ export function CoordinatorInterface({
     if (!error) {
       void fetchAnnouncements();
     }
-  };
-
-    setAnnouncements([newItem, ...announcements]);
-    setAnnTitle("");
-    setAnnContent("");
   };
 
   const filteredFacilitators = facilitatorAccounts.filter(
