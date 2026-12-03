@@ -1077,7 +1077,7 @@ export function CoordinatorInterface({
   const [showRevisionModal, setShowRevisionModal] = useState(false);
 
   // Home / Announcements States
-  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>(DEFAULT_ANNOUNCEMENTS);
+  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
   const [annTitle, setAnnTitle] = useState("");
   const [annContent, setAnnContent] = useState("");
 
@@ -1491,14 +1491,19 @@ export function CoordinatorInterface({
     }
   };
 
-  const fetchAnnouncements = async () => {
+     const fetchAnnouncements = async () => {
     try {
       const { data, error } = await supabase
         .from("announcements")
         .select("*")
+        .order("published_at", { ascending: false })
         .order("announcement_id", { ascending: false });
 
-      if (!error && data && data.length > 0) {
+      if (!error && Array.isArray(data)) {
+        if (data.length === 0) {
+          setAnnouncements([]);
+          return;
+        }
         const mapped: AnnouncementItem[] = data.map((a: any) => ({
           id: a.announcement_id,
           title: a.title,
@@ -1512,10 +1517,10 @@ export function CoordinatorInterface({
               })
             : "Recent",
         }));
-        setAnnouncements([...mapped, ...DEFAULT_ANNOUNCEMENTS]);
+        setAnnouncements(mapped);
       }
     } catch {
-      // Fall back to default announcements
+      // Keep current announcements on transient error
     }
   };
 
@@ -2865,34 +2870,45 @@ export function CoordinatorInterface({
       if (reviewFilter === "PENDING") {
         setSelectedEventId(null);
       }
-      await fetchQueue();
-    }
-    setActionLoading(false);
-  };
-
-  const handlePublishAnnouncement = async (e: React.FormEvent) => {
+       const handlePublishAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!annTitle.trim() || !annContent.trim()) return;
 
+    const title = annTitle.trim();
+    const content = annContent.trim();
+
+    const { data, error } = await supabase
+      .from("announcements")
+      .insert([
+        {
+          title,
+          content,
+          target_audience: "facilitators",
+        },
+      ])
+      .select()
+      .single();
+
     const newItem: AnnouncementItem = {
-      id: Date.now(),
-      title: annTitle.trim(),
-      content: annContent.trim(),
-      audience: "All Facilitators",
-      created_at: new Date().toLocaleDateString("en-US", {
+      id: data?.announcement_id ?? Date.now(),
+      title: data?.title ?? title,
+      content: data?.content ?? content,
+      audience: data?.target_audience || "facilitators",
+      created_at: new Date(data?.published_at || Date.now()).toLocaleDateString("en-US", {
         month: "short",
         day: "numeric",
         year: "numeric",
       }),
     };
 
-    await supabase.from("announcements").insert([
-      {
-        title: newItem.title,
-        content: newItem.content,
-        target_audience: "facilitators",
-      },
-    ]);
+    setAnnouncements((prev) => [newItem, ...prev.filter((item) => item.id !== newItem.id)]);
+    setAnnTitle("");
+    setAnnContent("");
+
+    if (!error) {
+      void fetchAnnouncements();
+    }
+  };
 
     setAnnouncements([newItem, ...announcements]);
     setAnnTitle("");
