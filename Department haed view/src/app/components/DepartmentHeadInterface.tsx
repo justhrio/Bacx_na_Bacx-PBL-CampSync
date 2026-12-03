@@ -40,6 +40,7 @@ import {
   analyzeAiSurveyFeedback,
   deriveAuditStatus,
   fetchEventDocuments,
+  getAiBackendUrl,
   runBatchProposalTriage,
   runDocumentPreScreen,
   runProposalTriage,
@@ -808,11 +809,102 @@ export function DepartmentHeadInterface({
   };
   const [events, setEvents] = useState<EventRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [usingSample, setUsingSample] = useState(false);
-  const [surveys, setSurveys] = useState<EventSurvey[]>(INITIAL_SURVEYS);
+  const [surveys, setSurveys] = useState<EventSurvey[]>([]);
 
   const displayName = currentUser?.fullName?.trim() || "Department Head";
   const displayDept = currentUser?.department?.trim() || "Academic Department";
+
+  const fetchSurveysAndResponses = async (eventList: EventRecord[]) => {
+    try {
+      const [{ data: surveyRows }, { data: responseRows }] = await Promise.all([
+        supabase.from("event_surveys").select("*").order("created_at", { ascending: false }),
+        supabase.from("survey_responses").select("*").order("submitted_at", { ascending: false }),
+      ]);
+
+      const responsesByEvent: Record<number, SurveyResponseEntry[]> = {};
+      if (Array.isArray(responseRows)) {
+        for (const row of responseRows as any[]) {
+          const evId = Number(row.event_id);
+          if (!Number.isFinite(evId)) continue;
+          if (!responsesByEvent[evId]) responsesByEvent[evId] = [];
+          responsesByEvent[evId].push({
+            rating: typeof row.overall_rating === "number" ? row.overall_rating : undefined,
+            comment: row.comment || "",
+          });
+        }
+      }
+
+      const dbSurveys = Array.isArray(surveyRows) ? (surveyRows as any[]) : [];
+      const eventMap = new Map(eventList.map((e) => [e.event_id, e]));
+
+      // Fallback: if Supabase survey_responses is empty for a surveyed event, also check backend memory store
+      const backendUrl = getAiBackendUrl();
+      await Promise.all(
+        dbSurveys.map(async (s) => {
+          const evId = Number(s.event_id);
+          if (!Number.isFinite(evId) || (responsesByEvent[evId]?.length || 0) > 0 || !backendUrl) {
+            return;
+          }
+          try {
+            const res = await fetch(`${backendUrl}/api/ai/surveys/event/${evId}/responses`);
+            if (!res.ok) return;
+            const json = await res.json();
+            if (Array.isArray(json?.responses) && json.responses.length > 0) {
+              responsesByEvent[evId] = json.responses.map((r: any) => ({
+                rating: typeof r.overall_rating === "number" ? r.overall_rating : undefined,
+                comment: r.comment || "",
+              }));
+            }
+          } catch {
+            // ignore transient backend fetch failure
+          }
+        })
+      );
+
+      const mapped: EventSurvey[] = dbSurveys.map((row) => {
+        const evId = Number(row.event_id);
+        const ev = eventMap.get(evId);
+        const entries = responsesByEvent[evId] || [];
+        const rated = entries.filter((e) => typeof e.rating === "number");
+        const avg =
+          rated.length > 0
+            ? rated.reduce((sum, e) => sum + (e.rating || 0), 0) / rated.length
+            : 0;
+        const rawQuestions = Array.isArray(row.questions) ? row.questions : [];
+        const questions: SurveyQuestion[] = rawQuestions.map((q: any, idx: number) => ({
+          id: q.id || `q-${idx + 1}`,
+          prompt: q.text || q.prompt || `Question ${idx + 1}`,
+          type:
+            q.type === "rating_1_to_5" || q.type === "rating"
+              ? "rating"
+              : q.type === "multiple_choice" || q.type === "yes_no"
+              ? "yes_no"
+              : "text",
+        }));
+
+        return {
+          id: String(row.id || row.survey_token || `SRV-${evId}`),
+          eventId: evId,
+          eventTitle: ev?.title || row.survey_title || `Event #${evId}`,
+          organization: ev?.organization || "Student Organization",
+          status: row.is_active === false ? "closed" : "active",
+          responsesCount: entries.length,
+          targetAudience: ev?.accepted_attendees ?? ev?.proposed_attendees ?? 0,
+          avgSatisfaction: avg,
+          sampleResponses: entries,
+          summary:
+            entries.length > 0
+              ? `${entries.length} live evaluation response${entries.length === 1 ? "" : "s"} collected.`
+              : undefined,
+          questions,
+        };
+      });
+
+      setSurveys(mapped);
+    } catch {
+      setSurveys([]);
+    }
+  };
 
   const fetchQueue = async () => {
     setLoading(true);
@@ -821,13 +913,10 @@ export function DepartmentHeadInterface({
         .from("events")
         .select("*")
         .order("event_id", { ascending: false });
-      if (error || !data) {
-        setEvents([]);
-        setUsingSample(false);
-      } else {
-        setEvents(data as EventRecord[]);
-        setUsingSample(false);
-      }
+      const loadedEvents = !error && data ? (data as EventRecord[]) : [];
+      setEvents(loadedEvents);
+      setUsingSample(false);
+      await fetchSurveysAndResponses(loadedEvents);
     } catch {
       setEvents([]);
       setUsingSample(false);
@@ -840,10 +929,13 @@ export function DepartmentHeadInterface({
     const channel = supabase
       .channel("campussync-depthead-events")
       .on("postgres_changes", { event: "*", schema: "public", table: "events" }, () => fetchQueue())
+      .on("postgres_changes", { event: "*", schema: "public", table: "event_surveys" }, () => fetchQueue())
+      .on("postgres_changes", { event: "*", schema: "public", table: "survey_responses" }, () => fetchQueue())
       .subscribe();
     return () => {
       supabase.removeChannel(channel);
     };
+  }, []);
   }, []);
 
   const pendingCount = events.filter(
