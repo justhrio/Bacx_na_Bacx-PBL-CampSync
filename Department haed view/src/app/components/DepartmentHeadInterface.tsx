@@ -1698,7 +1698,7 @@ function ProposalApprovalsView({
                 ) : (
                   <Sparkles className="size-4 text-[#24408E]" aria-hidden="true" />
                 )}
-                Check-up
+                Sync Queue
               </button>
             </header>
 
