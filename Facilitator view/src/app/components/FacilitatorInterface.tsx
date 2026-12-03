@@ -1190,7 +1190,7 @@ export function FacilitatorInterface({
                     <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 text-xs text-[#18212F] cursor-pointer flex-1 min-w-0">
                       <span className="flex items-center gap-2 min-w-0">
                         <Paperclip className="size-3.5 text-[#24408E] shrink-0" />
-                        <span className="font-medium">Signed APF Form (SAO-TEMP1) *</span>
+                        <span className="font-medium">Signed APF Form *</span>
                       </span>
                       <span className="text-[11px] text-[#1F7A4D] font-mono truncate sm:ml-auto sm:mr-2 pl-5 sm:pl-0">
                         {apfFile
