@@ -1,3 +1,106 @@
-@import './fonts.css';
-@import './tailwind.css';
-@import './theme.css';
+/* ==========================================================================
+   CampusSync — Metis v1.0.0 Bootstrap 5.3 Polish Layer
+   ==========================================================================
+   Loaded right after src/styles/metis-scss/main.scss.
+   Keeps authentic Metis Bootstrap 5.3 styling intact while adding small
+   React-ergonomic & mobile-safety helpers for CampusSync portals.
+   ========================================================================== */
+
+html,
+body {
+  overflow-x: clip;
+  min-height: 100%;
+}
+
+#root {
+  min-height: 100dvh;
+}
+
+/* Prevent iOS Safari auto-zoom on form controls on narrow mobile viewports */
+@media (max-width: 575.98px) {
+  .form-control,
+  .form-select {
+    font-size: 1rem;
+  }
+}
+
+/* Keep sticky sidebar exit label hidden when desktop sidebar is mini-collapsed */
+.admin-wrapper.sidebar-collapsed .sidebar-exit-label {
+  display: none;
+}
+
+@media (max-width: 991.98px) {
+  .admin-wrapper.sidebar-collapsed .sidebar-exit-label {
+    display: inline;
+  }
+}
+
+/* Smooth Bootstrap React modal backdrop & scrollable dialog body */
+.metis-react-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  background-color: rgba(9, 9, 11, 0.5);
+  overflow-y: auto;
+  padding: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.metis-react-modal-backdrop .modal-dialog {
+  margin: auto;
+  width: 100%;
+}
+
+/* Crisp tabular numerals for KPI counters, scores, and counts */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* Subtle Metis hover-free static cards & clean dropzone */
+.metis-dropzone {
+  border: 1.5px dashed var(--bs-border-color-translucent);
+  border-radius: var(--border-radius);
+  background-color: var(--surface-app);
+  padding: 1.5rem 1rem;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.metis-dropzone:hover {
+  border-color: var(--bs-primary);
+  background-color: rgba(37, 99, 235, 0.04);
+}
+
+/* Ensure header stays cleanly single-row and sidebar nav buttons match links */
+.sidebar-nav .nav .nav-link {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Subtle portal badge in navbar */
+.navbar-portal-badge {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--border-radius-sm);
+  background-color: var(--surface-sunken);
+  border: 1px solid var(--bs-border-color);
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+/* Sticky action bar on mobile detail panels */
+.metis-sticky-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  background-color: var(--surface-panel);
+  border-top: 1px solid var(--bs-border-color);
+}

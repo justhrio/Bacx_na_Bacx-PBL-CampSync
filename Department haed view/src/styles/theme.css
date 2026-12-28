@@ -1,100 +1,144 @@
 @custom-variant dark (&:is(.dark *));
 
+/* ==========================================================================
+   CampusSync — Metis v1.0.0 "Refined Neutral" Theme Tokens
+   ==========================================================================
+   1. Structure comes from 1px hairline borders, not drop shadows.
+   2. Blue 600 (#2563eb) is the single interaction accent (primary actions,
+      active sidebar rail, focus rings) — never decorative glow or gradients.
+   3. Zinc neutral ramp carries surfaces and typography; semantic hues appear
+      only for status, validation, and priority meaning.
+   ========================================================================== */
+
 :root {
+  /* Typography */
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   --font-size: 16px;
-  --font-serif: 'Playfair Display', serif;
-  --font-sans: 'Inter', sans-serif;
-
-  --nep-bg: #0B132B;
-  --nep-card: #1C2541;
-  --nep-surface: #162035;
-  --nep-sidebar: #090F1F;
-  --nep-gold: #FDB813;
-  --nep-amber: #E0A96D;
-  --nep-blue: #4A90D9;
-  --nep-white: #FFFFFF;
-  --nep-muted: #8D99AE;
-  --nep-success: #22C55E;
-  --nep-danger: #EF4444;
-  --nep-warning: #F59E0B;
-
-  --background: var(--nep-bg);
-  --foreground: var(--nep-white);
-  --card: var(--nep-card);
-  --card-foreground: var(--nep-white);
-  --popover: var(--nep-card);
-  --popover-foreground: var(--nep-white);
-  --primary: var(--nep-gold);
-  --primary-foreground: #0B132B;
-  --secondary: var(--nep-surface);
-  --secondary-foreground: var(--nep-muted);
-  --muted: var(--nep-surface);
-  --muted-foreground: var(--nep-muted);
-  --accent: var(--nep-amber);
-  --accent-foreground: #0B132B;
-  --destructive: var(--nep-danger);
-  --destructive-foreground: #FFFFFF;
-  --border: rgba(255, 255, 255, 0.06);
-  --input: rgba(255, 255, 255, 0.06);
-  --input-background: var(--nep-surface);
-  --switch-background: var(--nep-blue);
-  --font-weight-medium: 500;
   --font-weight-normal: 400;
-  --ring: var(--nep-gold);
-  --chart-1: var(--nep-gold);
-  --chart-2: var(--nep-blue);
-  --chart-3: var(--nep-success);
-  --chart-4: var(--nep-amber);
-  --chart-5: #A78BFA;
-  --radius: 0.75rem;
-  --sidebar: var(--nep-sidebar);
-  --sidebar-foreground: var(--nep-white);
-  --sidebar-primary: var(--nep-gold);
-  --sidebar-primary-foreground: #0B132B;
-  --sidebar-accent: var(--nep-surface);
-  --sidebar-accent-foreground: var(--nep-white);
-  --sidebar-border: rgba(255, 255, 255, 0.04);
-  --sidebar-ring: var(--nep-gold);
-}
-
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.145 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.145 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.985 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.396 0.141 25.723);
-  --destructive-foreground: oklch(0.637 0.237 25.331);
-  --border: oklch(0.269 0 0);
-  --input: oklch(0.269 0 0);
-  --ring: oklch(0.439 0 0);
   --font-weight-medium: 500;
-  --font-weight-normal: 400;
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(0.269 0 0);
-  --sidebar-ring: oklch(0.439 0 0);
+  --font-weight-semibold: 600;
+
+  /* Zinc Neutral Ramp (Metis v1.0.0) */
+  --zinc-50: #fafafa;
+  --zinc-100: #f4f4f5;
+  --zinc-200: #e4e4e7;
+  --zinc-300: #d4d4d8;
+  --zinc-400: #a1a1aa;
+  --zinc-500: #71717a;
+  --zinc-600: #52525b;
+  --zinc-700: #3f3f46;
+  --zinc-800: #27272a;
+  --zinc-900: #18181b;
+  --zinc-950: #09090b;
+
+  /* Surface Roles */
+  --surface-app: #fafafa;
+  --surface-panel: #ffffff;
+  --surface-sunken: #f4f4f5;
+  --surface-hover: #f4f4f5;
+
+  /* Ink Roles */
+  --ink-primary: #18181b;
+  --ink-secondary: #52525b;
+  --ink-muted: #71717a;
+
+  /* Borders */
+  --metis-border: #e4e4e7;
+  --metis-border-strong: #d4d4d8;
+
+  /* Brand Accent & Semantic Colors (600 base / 700 WCAG AA text emphasis) */
+  --metis-primary: #2563eb;
+  --metis-primary-hover: #1d4ed8;
+  --metis-primary-active: #1e40af;
+  --metis-primary-text: #1d4ed8;
+  --metis-primary-subtle: #eff6ff;
+  --metis-primary-border: #bfdbfe;
+
+  --metis-success: #16a34a;
+  --metis-success-text: #15803d;
+  --metis-success-subtle: #f0fdf4;
+  --metis-success-border: #bbf7d0;
+
+  --metis-warning: #d97706;
+  --metis-warning-text: #b45309;
+  --metis-warning-subtle: #fffbeb;
+  --metis-warning-border: #fde68a;
+
+  --metis-danger: #dc2626;
+  --metis-danger-text: #b91c1c;
+  --metis-danger-subtle: #fef2f2;
+  --metis-danger-border: #fecaca;
+
+  --metis-info: #0891b2;
+  --metis-info-text: #0e7490;
+  --metis-info-subtle: #ecfeff;
+  --metis-info-border: #a5f3fc;
+
+  /* Layout Dimensions */
+  --sidebar-width: 240px;
+  --header-height: 56px;
+
+  /* Radii (tool-grade scale) */
+  --radius: 0.5rem;      /* 8px — cards, panels */
+  --radius-sm: 0.375rem; /* 6px — buttons, inputs, badges */
+  --radius-lg: 0.625rem; /* 10px — modals */
+
+  /* Floating-only Shadows */
+  --shadow-sm: 0 1px 2px rgba(9, 9, 11, 0.04);
+  --shadow-dropdown: 0 8px 24px rgba(9, 9, 11, 0.08), 0 2px 6px rgba(9, 9, 11, 0.04);
+  --shadow-modal: 0 16px 40px rgba(9, 9, 11, 0.12), 0 4px 10px rgba(9, 9, 11, 0.05);
+  --shadow-drawer: 4px 0 16px rgba(9, 9, 11, 0.12);
+
+  /* Transitions */
+  --transition-fast: 0.1s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-base: 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-slow: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Shadcn / Tailwind Semantic Variable Mapping (Metis Light) */
+  --background: var(--surface-app);
+  --foreground: var(--ink-primary);
+  --card: var(--surface-panel);
+  --card-foreground: var(--ink-primary);
+  --popover: var(--surface-panel);
+  --popover-foreground: var(--ink-primary);
+  --primary: var(--metis-primary);
+  --primary-foreground: #ffffff;
+  --secondary: var(--surface-sunken);
+  --secondary-foreground: var(--ink-primary);
+  --muted: var(--surface-sunken);
+  --muted-foreground: var(--ink-muted);
+  --accent: var(--surface-hover);
+  --accent-foreground: var(--ink-primary);
+  --destructive: var(--metis-danger);
+  --destructive-foreground: #ffffff;
+  --border: var(--metis-border);
+  --input: var(--metis-border-strong);
+  --input-background: var(--surface-panel);
+  --switch-background: var(--zinc-300);
+  --ring: var(--metis-primary);
+
+  /* Charts (Metis institutional palette) */
+  --chart-1: #2563eb;
+  --chart-2: #16a34a;
+  --chart-3: #0891b2;
+  --chart-4: #d97706;
+  --chart-5: #52525b;
+
+  /* Sidebar Tokens */
+  --sidebar: var(--surface-panel);
+  --sidebar-foreground: var(--ink-primary);
+  --sidebar-primary: var(--metis-primary);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--surface-hover);
+  --sidebar-accent-foreground: var(--ink-primary);
+  --sidebar-border: var(--metis-border);
+  --sidebar-ring: var(--metis-primary);
 }
 
 @theme inline {
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -121,10 +165,10 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: 0.75rem;
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -136,67 +180,93 @@
 }
 
 @layer base {
-  * {
-    @apply border-border outline-ring/50;
+  *,
+  *::before,
+  *::after {
+    border-color: var(--metis-border);
+    box-sizing: border-box;
   }
-
-  body {
-    @apply bg-background text-foreground;
-    font-family: var(--font-sans);
-  }
-
-  /**
-  * Default typography styles for HTML elements (h1-h4, p, label, button, input).
-  * These are in @layer base, so Tailwind utility classes (like text-sm, text-lg) automatically override them.
-  */
 
   html {
     font-size: var(--font-size);
+    -webkit-text-size-adjust: 100%;
+    overflow-x: clip;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--surface-app);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-sans);
+    color: var(--ink-primary);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.3;
   }
 
   h1 {
-    font-family: var(--font-serif);
-    font-size: var(--text-2xl);
-    font-weight: var(--font-weight-medium);
-    line-height: 1.5;
+    font-size: 1.5rem;
   }
 
   h2 {
-    font-family: var(--font-serif);
-    font-size: var(--text-xl);
-    font-weight: var(--font-weight-medium);
-    line-height: 1.5;
+    font-size: 1.25rem;
   }
 
   h3 {
-    font-family: var(--font-serif);
-    font-size: var(--text-lg);
-    font-weight: var(--font-weight-medium);
-    line-height: 1.5;
+    font-size: 1.0625rem;
   }
 
   h4 {
-    font-family: var(--font-serif);
-    font-size: var(--text-base);
-    font-weight: var(--font-weight-medium);
-    line-height: 1.5;
+    font-size: 0.9375rem;
   }
 
-  label {
-    font-size: var(--text-base);
-    font-weight: var(--font-weight-medium);
-    line-height: 1.5;
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
   }
 
-  button {
-    font-size: var(--text-base);
-    font-weight: var(--font-weight-medium);
-    line-height: 1.5;
+  :focus-visible {
+    outline: 2px solid var(--metis-primary);
+    outline-offset: 2px;
   }
 
-  input {
-    font-size: var(--text-base);
-    font-weight: var(--font-weight-normal);
-    line-height: 1.5;
+  /* Thin neutral scrollbars (Metis pattern) */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--zinc-300) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--zinc-300);
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--zinc-400);
   }
 }

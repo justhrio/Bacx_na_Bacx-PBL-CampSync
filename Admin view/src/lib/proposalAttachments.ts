@@ -1,4 +1,5 @@
 import type {
+  BudgetDeclaration,
   DispatchStatus,
   GeneratedSurveyResult,
   PreScreenResult,
@@ -7,6 +8,16 @@ import type {
 
 const MARKER_START = "\n\n<!--CAMPUSSYNC_ATTACHMENTS:";
 const MARKER_END = ":END_CAMPUSSYNC_ATTACHMENTS-->";
+
+// UC-03 file constraints: PDF, PNG, JPEG <= 15 MB per file, up to 5 files
+export const MAX_PROPOSAL_FILES = 5;
+export const MAX_PROPOSAL_FILE_BYTES = 15 * 1024 * 1024;
+export const ALLOWED_PROPOSAL_MIME_TYPES = new Set([
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+]);
 
 // Keep inline base64 carry-over safely under ~3 MB raw file size (~4 MB base64)
 const MAX_INLINE_FILE_BYTES = 3 * 1024 * 1024;
@@ -27,6 +38,7 @@ export interface CarriedPublishedSurvey {
   surveyToken: string;
   surveyUrl: string;
   draft: GeneratedSurveyResult;
+  isActive?: boolean;
   publishedAt: string;
 }
 
@@ -43,17 +55,6 @@ export interface CarriedEmailDispatchMeta {
   errorMessage: string | null;
 }
 
-export type DeptHeadClearanceStatus = "pending" | "approved" | "revision" | "rejected";
-
-export interface CarriedDeptHeadClearance {
-  requiresDeptHeadReview?: boolean;
-  status?: DeptHeadClearanceStatus | null;
-  feedback?: string | null;
-  approvedAt?: string | null;
-  reviewedBy?: string | null;
-  estimatedBudget?: number | null;
-}
-
 export interface CarriedProposalBundle {
   files: CarriedAttachmentFile[];
   preScreen?: PreScreenResult | null;
@@ -61,7 +62,8 @@ export interface CarriedProposalBundle {
   aiUpdatedAt?: string | null;
   publishedSurvey?: CarriedPublishedSurvey | null;
   emailDispatch?: CarriedEmailDispatchMeta | null;
-  deptHeadClearance?: CarriedDeptHeadClearance | null;
+  /** Routing metadata ONLY ("with_budget" | "no_budget") — NEVER financial auditing */
+  budgetDeclaration?: BudgetDeclaration | null;
 }
 
 export interface DecodedProposalDescription {
@@ -72,7 +74,65 @@ export interface DecodedProposalDescription {
   aiUpdatedAt: string | null;
   publishedSurvey: CarriedPublishedSurvey | null;
   emailDispatch: CarriedEmailDispatchMeta | null;
-  deptHeadClearance: CarriedDeptHeadClearance | null;
+  budgetDeclaration: BudgetDeclaration | null;
+}
+
+/**
+ * Validates a single proposal upload against UC-03 rules:
+ * PDF, PNG, or JPEG only; maximum 15 MB per file.
+ */
+export function validateProposalFile(file: File): { valid: boolean; error?: string } {
+  const lowerName = file.name.toLowerCase();
+  const mime = (file.type || "").toLowerCase();
+  const extAllowed =
+    lowerName.endsWith(".pdf") ||
+    lowerName.endsWith(".png") ||
+    lowerName.endsWith(".jpg") ||
+    lowerName.endsWith(".jpeg");
+  const mimeAllowed = mime ? ALLOWED_PROPOSAL_MIME_TYPES.has(mime) : extAllowed;
+
+  if (!mimeAllowed && !extAllowed) {
+    return {
+      valid: false,
+      error: `"${file.name}" is not a supported file format. Please upload PDF, PNG, or JPEG files only.`,
+    };
+  }
+
+  if (file.size <= 0) {
+    return {
+      valid: false,
+      error: `"${file.name}" is empty. Please choose a valid document.`,
+    };
+  }
+
+  if (file.size > MAX_PROPOSAL_FILE_BYTES) {
+    const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+    return {
+      valid: false,
+      error: `"${file.name}" (${sizeMb} MB) exceeds the 15 MB maximum per-file limit.`,
+    };
+  }
+
+  return { valid: true };
+}
+
+/**
+ * Validates an entire list of proposal uploads (up to 5 files, PDF/PNG/JPEG, <= 15 MB each).
+ */
+export function validateProposalFileList(files: File[]): { valid: boolean; error?: string } {
+  if (files.length > MAX_PROPOSAL_FILES) {
+    return {
+      valid: false,
+      error: `You can attach up to ${MAX_PROPOSAL_FILES} files per proposal. Remove ${
+        files.length - MAX_PROPOSAL_FILES
+      } file(s) to continue.`,
+    };
+  }
+  for (const file of files) {
+    const check = validateProposalFile(file);
+    if (!check.valid) return check;
+  }
+  return { valid: true };
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
@@ -147,7 +207,7 @@ export function encodeProposalDescriptionWithAttachments(
     !bundle.aiStatus &&
     !bundle.publishedSurvey &&
     !bundle.emailDispatch &&
-    !bundle.deptHeadClearance
+    !bundle.budgetDeclaration
   ) {
     return trimmed;
   }
@@ -158,7 +218,7 @@ export function encodeProposalDescriptionWithAttachments(
     aiUpdatedAt: bundle.aiUpdatedAt ?? new Date().toISOString(),
     ...(bundle.publishedSurvey ? { publishedSurvey: bundle.publishedSurvey } : {}),
     ...(bundle.emailDispatch ? { emailDispatch: bundle.emailDispatch } : {}),
-    ...(bundle.deptHeadClearance ? { deptHeadClearance: bundle.deptHeadClearance } : {}),
+    ...(bundle.budgetDeclaration ? { budgetDeclaration: bundle.budgetDeclaration } : {}),
   });
   return `${trimmed}${MARKER_START}${serialized}${MARKER_END}`;
 }
@@ -174,7 +234,7 @@ export function decodeProposalDescription(
     aiUpdatedAt: null,
     publishedSurvey: null,
     emailDispatch: null,
-    deptHeadClearance: null,
+    budgetDeclaration: null,
   };
   if (!rawDescription) {
     return { ...empty, cleanDescription: "" };
@@ -194,7 +254,23 @@ export function decodeProposalDescription(
   const jsonSlice = rawDescription.slice(startIdx + MARKER_START.length, endIdx);
 
   try {
-    const parsed = JSON.parse(jsonSlice) as Partial<CarriedProposalBundle>;
+    const parsed = JSON.parse(jsonSlice) as Partial<CarriedProposalBundle> & {
+      deptHeadClearance?: { requiresDeptHeadReview?: boolean; estimatedBudget?: number | null };
+    };
+    let budgetDeclaration: BudgetDeclaration | null =
+      parsed.budgetDeclaration === "with_budget" || parsed.budgetDeclaration === "no_budget"
+        ? parsed.budgetDeclaration
+        : null;
+
+    // Backwards compatibility with legacy rows that stored boolean routing metadata
+    if (!budgetDeclaration && parsed.deptHeadClearance) {
+      budgetDeclaration =
+        parsed.deptHeadClearance.requiresDeptHeadReview ||
+        (parsed.deptHeadClearance.estimatedBudget ?? 0) > 0
+          ? "with_budget"
+          : "no_budget";
+    }
+
     return {
       cleanDescription,
       files: Array.isArray(parsed.files) ? parsed.files : [],
@@ -203,7 +279,7 @@ export function decodeProposalDescription(
       aiUpdatedAt: parsed.aiUpdatedAt ?? null,
       publishedSurvey: parsed.publishedSurvey ?? null,
       emailDispatch: parsed.emailDispatch ?? null,
-      deptHeadClearance: parsed.deptHeadClearance ?? null,
+      budgetDeclaration,
     };
   } catch {
     return {
@@ -213,6 +289,10 @@ export function decodeProposalDescription(
   }
 }
 
+/**
+ * UC-03 / UC-04 90-second delayed-check threshold:
+ * Treat PROCESSING older than 90 seconds as stale so Admin / Dept Head auto-triggers recovery.
+ */
 export function isFreshProcessingState(
   aiStatus?: string | null,
   aiUpdatedAt?: string | null
@@ -221,7 +301,6 @@ export function isFreshProcessingState(
   if (!aiUpdatedAt) return true;
   const ts = new Date(aiUpdatedAt).getTime();
   if (Number.isNaN(ts)) return true;
-  // Treat PROCESSING older than 90 seconds as stale so Admin view auto-triggers recovery
   return Date.now() - ts < 90_000;
 }
 

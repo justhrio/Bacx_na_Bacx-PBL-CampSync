@@ -1,7 +1,8 @@
 import { Type, type Schema } from "@google/genai";
 
 // ============================================================================
-// 1. Multimodal Document & Visual Signature Pre-Screening
+// 1. Multimodal Document & Visual Signature Pre-Screening (UC-03 / UC-04)
+//    Strictly clearance compliance ONLY — ZERO budget/financial math auditing.
 // ============================================================================
 
 export interface SignatureCheckResult {
@@ -26,12 +27,9 @@ export interface ExecutiveEventSummary {
 export interface FormComplianceSummary {
   apfDetected: boolean;
   apfFormVersion: string;
-  requisitionFormDetected: boolean;
-  requisitionFormRequired: boolean;
-  requisitionType: "PAYMENT" | "PURCHASE" | "BOTH" | "NONE";
-  budgetRequested: boolean;
-  detectedBudgetTotal: number;
-  requiresDeptHeadBudgetReview: boolean;
+  adviserSignaturePresent: boolean;
+  waiversRequired: boolean;
+  waiversAttached: boolean;
   detectedActivityNature: string;
   conditionalFormsTriggered: string[];
 }
@@ -58,12 +56,12 @@ export const preScreenResponseSchema: Schema = {
       type: Type.STRING,
       enum: ["COMPLETE", "DEFECTIVE"],
       description:
-        "COMPLETE ONLY when the mandatory APC Activity Proposal Form (APF — SAO-TEMP1) is attached, all required pre-submission APF fields and signatures (Prepared by & Verified by) are present, any conditional forms triggered by APF statements (such as Requisition Form for budgets/purchases or Waivers for off-campus/MPH1) are present and complete, and zero inconsistencies exist. Otherwise DEFECTIVE.",
+        "COMPLETE ONLY when the mandatory APC Activity Proposal Form (APF — SAO-TEMP1) is attached, all required pre-submission APF sections and offline signatures (Prepared by & Verified by Acting Adviser) are present, any required venue waivers (for off-campus or MPH1) are attached, and zero metadata inconsistencies exist. Otherwise DEFECTIVE.",
     },
     verdictMessage: {
       type: Type.STRING,
       description:
-        "Clear, concise 1-sentence readiness verdict for the Admin Coordinator summarizing APF/RF compliance and whether Department Head budget review or Facilitator revisions are needed.",
+        "Clear, concise 1-sentence readiness verdict summarizing APF clearance compliance, offline Acting Adviser signature status, venue waivers, and whether revisions are needed. Do NOT comment on budgets or financial figures.",
     },
     eventSummary: {
       type: Type.OBJECT,
@@ -71,18 +69,18 @@ export const preScreenResponseSchema: Schema = {
         headline: {
           type: Type.STRING,
           description:
-            "Short Jira-style 1-line executive headline capturing what the event is and who is organizing it.",
+            "Short 1-line executive headline capturing what the event is and which organization is hosting it.",
         },
         overview: {
           type: Type.STRING,
           description:
-            "Clear 2-3 sentence Jira-style executive summary synthesizing both the submitted proposal details and the contents of the APF (and Requisition Form / conditional attachments if present).",
+            "Clear 2-3 sentence executive summary synthesizing both the submitted proposal details and the attached APF / supporting venue documents.",
         },
         keyHighlights: {
           type: Type.ARRAY,
           items: { type: Type.STRING },
           description:
-            "3 to 6 crisp, scannable bullet points extracted from the APF and attached files covering Nature of Activity, objectives, program schedule, venue/audience, logistical needs, and budget/requisition highlights.",
+            "3 to 5 crisp, scannable bullet points extracted from the APF and attached files covering Nature of Activity, objectives, schedule, venue/audience, and logistical/waiver notes.",
         },
       },
       required: ["headline", "overview", "keyHighlights"],
@@ -91,11 +89,11 @@ export const preScreenResponseSchema: Schema = {
       type: Type.STRING,
       enum: ["PASSED", "NEEDS_REVISION", "FLAGGED"],
       description:
-        "PASSED if auditStatus is COMPLETE; NEEDS_REVISION for fixable missing APF/RF fields, missing pre-submission signatures, missing conditional forms, or metadata mismatches; FLAGGED for missing APF, completely unsigned/blank forms, or unrelated documents.",
+        "PASSED if auditStatus is COMPLETE; NEEDS_REVISION for fixable missing APF sections, missing offline Acting Adviser/officer signatures, missing venue waivers, or metadata mismatches; FLAGGED for missing APF, completely unsigned/blank forms, or unrelated uploads.",
     },
     completenessScore: {
       type: Type.INTEGER,
-      description: "Overall compliance and completeness score from 0 to 100.",
+      description: "Overall clearance compliance and completeness score from 0 to 100.",
     },
     formCompliance: {
       type: Type.OBJECT,
@@ -110,58 +108,39 @@ export const preScreenResponseSchema: Schema = {
           description:
             "Detected APF template identifier/version (e.g., 'SAO-TEMP1 V3.0, August 2024', 'APF (Version Unspecified)', or 'Not Detected').",
         },
-        requisitionFormDetected: {
+        adviserSignaturePresent: {
           type: Type.BOOLEAN,
           description:
-            "True if an official Requisition Form (RF — merged inside the APF PDF or uploaded separately) is visually present in the attachments.",
+            "True ONLY if a real handwritten or digital signature / official stamp is visually present on the offline Acting Adviser ('Verified by / Org Adviser') signature block.",
         },
-        requisitionFormRequired: {
+        waiversRequired: {
           type: Type.BOOLEAN,
           description:
-            "True ONLY if the APF BUDGET DETAILS lists costs > 0, APF statements mention payments/purchases/funding/reimbursements, or submitted proposal budget > 0. False for zero-budget events.",
+            "True ONLY if the activity is Off-campus, held at Multipurpose Hall 1 (MPH1), or involves high-risk physical/sports activities requiring Participant Liability Waivers.",
         },
-        requisitionType: {
-          type: Type.STRING,
-          enum: ["PAYMENT", "PURCHASE", "BOTH", "NONE"],
-          description:
-            "Checked transaction type on the Requisition Form ([ ] PAYMENT / [ ] PURCHASE), or 'NONE' if no RF is present or neither box is checked.",
-        },
-        budgetRequested: {
+        waiversAttached: {
           type: Type.BOOLEAN,
           description:
-            "True if the APF BUDGET DETAILS, Requisition Form, or submitted metadata requests any funding/cost greater than 0 PHP. False for zero-budget / no-cost events.",
-        },
-        detectedBudgetTotal: {
-          type: Type.NUMBER,
-          description:
-            "Numeric PHP total extracted from the APF BUDGET DETAILS TOTAL or Requisition Form TOTAL (0 when no budget/cost is requested).",
-        },
-        requiresDeptHeadBudgetReview: {
-          type: Type.BOOLEAN,
-          description:
-            "True whenever budgetRequested is true OR requisitionFormDetected is true OR requisitionFormRequired is true OR detectedBudgetTotal > 0. False for zero-budget events with no Requisition Form.",
+            "True if Participant Liability Waivers are visually present in the uploaded attachments (or true when waiversRequired is false).",
         },
         detectedActivityNature: {
           type: Type.STRING,
           description:
-            "Concise summary of the checked Nature of Activity location (In-campus / Off-campus) and category checkbox(es) from the APF (e.g., 'In-campus — Seminar/Webinar/Symposium/Forum').",
+            "Concise summary of the checked Nature of Activity location (In-campus / Off-campus) and category checkbox(es) from the APF.",
         },
         conditionalFormsTriggered: {
           type: Type.ARRAY,
           items: { type: Type.STRING },
           description:
-            "List of conditional/as-needed supporting forms triggered by statements or selections in the APF (e.g., 'Requisition Form (RF) — Budget/Purchases Declared', 'Participant Liability Waivers — Off-campus / MPH1 Activity', 'Equipment/Facility Borrowing Form — Logistical Needs Requested', 'External Co-Organization / Guest Clearance'). Empty array [] if none are triggered.",
+            "List of conditional clearance/supporting forms triggered by the APF (e.g., 'Participant Liability Waivers — Off-campus / MPH1 Activity', 'Equipment/Facility Borrowing Form', 'External Guest / Co-Organization Clearance'). NEVER include Requisition Forms or budget forms. Empty array [] if none are triggered.",
         },
       },
       required: [
         "apfDetected",
         "apfFormVersion",
-        "requisitionFormDetected",
-        "requisitionFormRequired",
-        "requisitionType",
-        "budgetRequested",
-        "detectedBudgetTotal",
-        "requiresDeptHeadBudgetReview",
+        "adviserSignaturePresent",
+        "waiversRequired",
+        "waiversAttached",
         "detectedActivityNature",
         "conditionalFormsTriggered",
       ],
@@ -170,13 +149,13 @@ export const preScreenResponseSchema: Schema = {
       type: Type.ARRAY,
       items: { type: Type.STRING },
       description:
-        "List of missing mandatory or APF-triggered conditional documents (e.g., 'Signed Activity Proposal Form (APF — SAO-TEMP1)', 'Requisition Form (RF) — required for declared budget/purchases', 'Participant Liability Waivers — required for off-campus / MPH1 venue'). Empty array [] if all required files are attached.",
+        "List of missing mandatory or triggered clearance documents (e.g., 'Signed Activity Proposal Form (APF — SAO-TEMP1)', 'Participant Liability Waivers — required for off-campus / MPH1 venue'). NEVER flag Requisition Forms or budget sheets. Empty array [] if all required clearance files are attached.",
     },
     missingFields: {
       type: Type.ARRAY,
       items: { type: Type.STRING },
       description:
-        "List of required APF (SAO-TEMP1) or applicable Requisition Form (RF) sections/fields that are blank, incomplete, or still contain unreplaced template placeholders (e.g., 'APF Lead Organization Mobile No. / E-mail Add', 'APF Nature of Activity checkboxes', 'APF Comprehensive Program Design', 'RF Charge to (Department/Unit)', 'RF PAYMENT/PURCHASE checkbox'). Empty array [] if all required fields are properly filled.",
+        "List of required APF (SAO-TEMP1) sections/fields that are blank, incomplete, or still contain unreplaced template placeholders (e.g., 'APF Lead Organization Contact Details', 'APF Nature of Activity checkboxes', 'APF Comprehensive Program Design'). NEVER flag budget tables or financial fields. Empty array [] if all required sections are filled.",
     },
     signatureCheck: {
       type: Type.OBJECT,
@@ -190,13 +169,13 @@ export const preScreenResponseSchema: Schema = {
           type: Type.ARRAY,
           items: { type: Type.STRING },
           description:
-            "List of visually detected signatories and their roles/form slots (e.g., 'APF Prepared by — Officer In Charge (Juan Dela Cruz)', 'APF Verified by — Org Adviser (Prof. Santos)', 'RF Requested by — Requestor', 'RF Verified by — Org Adviser').",
+            "List of visually detected signatories and their roles/form slots (e.g., 'APF Prepared by — Officer In Charge', 'APF Verified by — Acting Adviser').",
         },
         missingSignatureLines: {
           type: Type.ARRAY,
           items: { type: Type.STRING },
           description:
-            "List of REQUIRED pre-submission signature/date blocks that appear blank, unsigned, undated, or still show template placeholders: APF 'Prepared by' + Date, APF 'Verified by (Org Adviser)' + Date, and (ONLY when RF is present) RF 'Requested by' + Date and RF 'Verified by (Org Adviser)' + Date. NEVER include post-submission institutional slots (APF 'Endorsed by', RF 'Funding Assured by', RF 'Approved by').",
+            "List of REQUIRED pre-submission signature/date blocks that appear blank, unsigned, undated, or still show template placeholders: APF 'Prepared by' + Date and APF 'Verified by (Acting Adviser)' + Date. NEVER include post-submission institutional slots (APF 'Endorsed by', 'Approved by').",
         },
         visualNotes: {
           type: Type.STRING,
@@ -218,8 +197,7 @@ export const preScreenResponseSchema: Schema = {
         properties: {
           requirement: {
             type: Type.STRING,
-            description:
-              "APC institutional requirement evaluated (e.g., 'APF (SAO-TEMP1) Activity Details & Contacts', 'APF Nature of Activity & Objectives', 'APF Comprehensive Program Design', 'APF Pre-Submission Signatures (Prepared & Verified)', 'Budget Details & Conditional Requisition Form (RF)', 'Conditional Logistical / Waiver / External Clearance Forms').",
+            description: "APC institutional clearance requirement evaluated.",
           },
           met: {
             type: Type.BOOLEAN,
@@ -228,22 +206,23 @@ export const preScreenResponseSchema: Schema = {
           },
           evidence: {
             type: Type.STRING,
-            description: "Brief factual evidence cited from the APF/RF document(s).",
+            description: "Brief factual evidence cited from the uploaded document(s).",
           },
         },
         required: ["requirement", "met", "evidence"],
       },
-      description: "Evaluation of APC APF (SAO-TEMP1) and conditional form checklist items.",
+      description: "Evaluation of the 5 APC clearance compliance checklist items.",
     },
     inconsistencies: {
       type: Type.ARRAY,
       items: { type: Type.STRING },
       description:
-        "List of discrepancies between submitted proposal form metadata (title, eventDate, startTime/endTime, venue, organization, budget, expectedAttendees) and the APF/RF contents, OR arithmetic/total mismatches between APF BUDGET DETAILS and Requisition Form TOTAL. Empty array [] if completely consistent.",
+        "List of discrepancies between submitted proposal form metadata (title, eventDate, startTime/endTime, venue, organization, expectedAttendees, description) and the APF contents. NEVER report budget or arithmetic discrepancies. Empty array [] if consistent.",
     },
     reviewerSummary: {
       type: Type.STRING,
-      description: "Concise 2-3 sentence summary for Admin Coordinators and Department Heads.",
+      description:
+        "Concise 2-3 sentence clearance readiness summary for Admin Coordinators and Department Heads (strictly non-financial).",
     },
   },
   required: [
@@ -263,7 +242,9 @@ export const preScreenResponseSchema: Schema = {
 };
 
 // ============================================================================
-// 2. Dynamic Priority Queue Triage
+// 2. Dynamic Priority Queue Triage (UC-04)
+//    Strictly: days remaining, expected crowd size, venue needs, external guests.
+//    ZERO budget factor.
 // ============================================================================
 
 export interface TriageResult {
@@ -289,7 +270,8 @@ export const triageResponseSchema: Schema = {
     riskFlags: {
       type: Type.ARRAY,
       items: { type: Type.STRING },
-      description: "Specific logistical, safety, budget, external guest, or lead-time risks identified.",
+      description:
+        "Specific logistical, safety, venue, crowd-size, external guest, or lead-time risks identified. Do NOT include budget or financial flags.",
     },
     rationale: {
       type: Type.STRING,
@@ -338,7 +320,7 @@ export const batchTriageResponseSchema: Schema = {
 };
 
 // ============================================================================
-// 3. AI-Assisted Post-Event Survey Generator
+// 3. Post-Event Survey Generator (UC-05) — 5 to 8 questions
 // ============================================================================
 
 export type GeneratedQuestionType = "rating_1_to_5" | "multiple_choice" | "open_text";
@@ -397,14 +379,15 @@ export const surveyGeneratorResponseSchema: Schema = {
         },
         required: ["id", "text", "type", "required", "options"],
       },
-      description: "5 to 8 balanced post-event evaluation questions mixing ratings, multiple choice, and open-ended feedback.",
+      description:
+        "5 to 8 balanced post-event evaluation questions mixing 1-5 ratings, multiple choice, and open-ended feedback.",
     },
   },
   required: ["surveyTitle", "description", "questions"],
 };
 
 // ============================================================================
-// 4. Post-Event Survey Sentiment & Diagnostics Synthesis
+// 4. Post-Event Survey Sentiment & Diagnostics Synthesis (UC-07)
 // ============================================================================
 
 export interface SurveyDiagnosticsResult {
@@ -444,7 +427,8 @@ export const surveyDiagnosticsResponseSchema: Schema = {
     },
     executiveSummary: {
       type: Type.STRING,
-      description: "Concise, formal 3-4 sentence executive diagnostic paragraph suitable for institutional governance reports.",
+      description:
+        "Concise, formal 3-4 sentence executive diagnostic paragraph suitable for institutional governance reports.",
     },
   },
   required: [
@@ -458,7 +442,7 @@ export const surveyDiagnosticsResponseSchema: Schema = {
 };
 
 // ============================================================================
-// 5. Multimodal Institutional Event Email Digest Synthesizer
+// 5. Institutional Event Email Digest Synthesizer (UC-08)
 // ============================================================================
 
 export interface FormattedEventEmailDigest {
@@ -473,19 +457,18 @@ export const emailDigestResponseSchema: Schema = {
     emailSubject: {
       type: Type.STRING,
       description:
-        "Concise, clear, formal institutional email subject line announcing the approved campus event (under 110 characters, e.g. '[Official Event Announcement] Annual Tech Symposium — Dec 10, 2026').",
+        "Concise, clear, formal institutional email subject line announcing the approved campus event (under 110 characters).",
     },
     htmlBody: {
       type: Type.STRING,
       description:
-        "Complete, self-contained, mobile-friendly HTML email body using inline CSS only (no external stylesheets, no scripts). Must feature clean institutional navy (#1C2D63 / #24408E) and white styling, full approved event details (title, organizer, date, schedule/time, venue, summary/highlights), a prominent Registration CTA button + raw fallback URL (if a registration link was provided), a prominent Post-Event Evaluation Survey CTA button + raw fallback URL, and an Institutional Authenticity Footer showing the official approval status and exact SHA-256 verification hash.",
+        "Complete, self-contained, mobile-friendly HTML email body using inline CSS only (no external stylesheets, no scripts). Must include ONLY approved public event details (title, organizer, date, schedule/time, venue, summary/highlights), a prominent Registration CTA button + raw URL (if provided), a prominent Post-Event Evaluation Survey CTA button + raw URL, and an Institutional Authenticity Footer showing the official approval status and exact SHA-256 verification hash. STRICTLY OMIT all internal coordinator or department head remarks.",
     },
     plainTextFallback: {
       type: Type.STRING,
       description:
-        "Clean plain-text version of the institutional event announcement containing all approved event details, the exact Registration URL (if provided), the exact Post-Event Survey URL, and the official approval status with the exact SHA-256 Verification Hash.",
+        "Clean plain-text version of the institutional event announcement containing approved event details, the exact Registration URL (if provided), the exact Post-Event Survey URL, and the official approval status with the exact SHA-256 Verification Hash. Strictly omit internal remarks.",
     },
   },
   required: ["emailSubject", "htmlBody", "plainTextFallback"],
 };
-

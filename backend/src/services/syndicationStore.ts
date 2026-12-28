@@ -545,10 +545,12 @@ export async function upsertPublishedSurvey(input: {
   eventId: number;
   surveyToken?: string;
   survey: GeneratedSurveyResult;
+  isActive?: boolean;
   eventMeta?: PublishedEventSurveyRecord["event_meta"];
 }): Promise<PublishedEventSurveyRecord> {
   const now = new Date().toISOString();
   const token = (input.surveyToken || "").trim() || generateSurveyToken(input.eventId);
+  const isActive = input.isActive !== undefined ? Boolean(input.isActive) : true;
 
   const supabase = getSupabaseClient();
   if (supabase) {
@@ -562,7 +564,7 @@ export async function upsertPublishedSurvey(input: {
             survey_title: input.survey.surveyTitle,
             description: input.survey.description,
             questions: input.survey.questions,
-            is_active: true,
+            is_active: isActive,
             updated_at: now,
           },
           { onConflict: "survey_token" }
@@ -594,13 +596,85 @@ export async function upsertPublishedSurvey(input: {
     survey_title: input.survey.surveyTitle,
     description: input.survey.description,
     questions: input.survey.questions,
-    is_active: true,
+    is_active: isActive,
     created_at: existing?.created_at || now,
     updated_at: now,
     event_meta: input.eventMeta || existing?.event_meta,
   };
   memorySurveysByToken.set(token, record);
   return record;
+}
+
+export async function findPublishedSurveyByEventId(
+  eventId: number
+): Promise<PublishedEventSurveyRecord | null> {
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from("event_surveys")
+        .select("*")
+        .eq("event_id", eventId)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (!error && data) {
+        return data as PublishedEventSurveyRecord;
+      }
+    } catch (err) {
+      console.warn("[SyndicationStore] event_surveys by event_id lookup exception:", err);
+    }
+  }
+
+  let latest: PublishedEventSurveyRecord | null = null;
+  for (const item of memorySurveysByToken.values()) {
+    if (item.event_id === eventId) {
+      if (!latest || item.updated_at > latest.updated_at) {
+        latest = item;
+      }
+    }
+  }
+  return latest;
+}
+
+export async function updatePublishedSurveyStatus(
+  tokenOrId: string,
+  isActive: boolean
+): Promise<PublishedEventSurveyRecord | null> {
+  const key = tokenOrId.trim();
+  if (!key) return null;
+  const now = new Date().toISOString();
+
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    try {
+      const isUuid = /^[0-9a-f-]{36}$/i.test(key);
+      const { data, error } = await supabase
+        .from("event_surveys")
+        .update({ is_active: isActive, updated_at: now })
+        .eq(isUuid ? "id" : "survey_token", key)
+        .select("*")
+        .maybeSingle();
+
+      if (!error && data) {
+        const record = data as PublishedEventSurveyRecord;
+        memorySurveysByToken.set(record.survey_token, record);
+        return record;
+      }
+    } catch (err) {
+      console.warn("[SyndicationStore] event_surveys status update exception:", err);
+    }
+  }
+
+  for (const [token, item] of memorySurveysByToken.entries()) {
+    if (token === key || item.id === key) {
+      const updated = { ...item, is_active: isActive, updated_at: now };
+      memorySurveysByToken.set(token, updated);
+      return updated;
+    }
+  }
+  return null;
 }
 
 export async function findPublishedSurveyByTokenOrId(
@@ -672,30 +746,47 @@ export async function savePublicSurveyResponse(input: {
   answers: Record<string, string | number>;
 }): Promise<PublicSurveyResponseRecord> {
   const now = new Date().toISOString();
+  const normalizedRole = (input.respondentRole || "student").trim().toLowerCase() || "student";
+  const answersWithRole = { ...(input.answers || {}), __respondent_role: normalizedRole };
   const payload = {
     survey_id: input.surveyId && /^[0-9a-f-]{36}$/i.test(input.surveyId) ? input.surveyId : null,
     event_id: input.eventId,
-    respondent_role: (input.respondentRole || "student").trim().toLowerCase() || "student",
+    respondent_role: normalizedRole,
     overall_rating:
       typeof input.overallRating === "number" && Number.isFinite(input.overallRating)
         ? Math.max(1, Math.min(5, Math.round(input.overallRating)))
         : null,
     comment: input.comment ? input.comment.trim() : null,
-    answers: input.answers || {},
+    answers: answersWithRole,
     submitted_at: now,
   };
 
   const supabase = getSupabaseClient();
   if (supabase) {
     try {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from("survey_responses")
         .insert([payload])
         .select("*")
         .single();
 
+      // Graceful retry if live survey_responses schema omits the respondent_role column
+      if (error && error.message.toLowerCase().includes("respondent_role")) {
+        const { respondent_role: _rr, ...fallbackPayload } = payload;
+        const retry = await supabase
+          .from("survey_responses")
+          .insert([fallbackPayload])
+          .select("*")
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
+
       if (!error && data) {
-        return data as PublicSurveyResponseRecord;
+        return {
+          ...(data as any),
+          respondent_role: (data as any).respondent_role || normalizedRole,
+        } as PublicSurveyResponseRecord;
       }
       if (error) {
         console.warn("[SyndicationStore] survey_responses insert fallback:", error.message);
@@ -727,7 +818,10 @@ export async function listPublicSurveyResponses(
         .order("submitted_at", { ascending: false });
 
       if (!error && Array.isArray(data)) {
-        return data as PublicSurveyResponseRecord[];
+        return data.map((row: any) => ({
+          ...row,
+          respondent_role: row.respondent_role || row.answers?.__respondent_role || "student",
+        })) as PublicSurveyResponseRecord[];
       }
     } catch (err) {
       console.warn("[SyndicationStore] survey_responses list exception:", err);

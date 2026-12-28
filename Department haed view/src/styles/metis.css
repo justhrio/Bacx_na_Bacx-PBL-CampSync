@@ -1,0 +1,927 @@
+/* ==========================================================================
+   CampusSync — Metis v1.0.0 Component & Layout Stylesheet
+   ==========================================================================
+   Reusable institutional UI primitives modeled directly on Metis v1.0.0:
+   flat hairline-bordered cards, Zinc neutral ramp, single Blue 600 accent,
+   mobile-safe slide-over sidebar, responsive tables, and clean login split.
+   ========================================================================== */
+
+@layer components {
+  /* ------------------------------------------------------------------------
+     App Shell, Header & Sidebar
+     ------------------------------------------------------------------------ */
+  .metis-shell {
+    min-height: 100dvh;
+    background-color: var(--surface-app);
+    color: var(--ink-primary);
+    display: flex;
+    flex-direction: column;
+    overflow-x: clip;
+  }
+
+  .metis-header {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    height: var(--header-height);
+    background-color: var(--surface-panel);
+    border-bottom: 1px solid var(--metis-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-inline: 1rem;
+    flex-shrink: 0;
+  }
+
+  @media (min-width: 1024px) {
+    .metis-header {
+      padding-inline: 1.25rem;
+    }
+  }
+
+  .metis-sidebar {
+    width: var(--sidebar-width);
+    background-color: var(--surface-panel);
+    border-right: 1px solid var(--metis-border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .metis-sidebar-backdrop {
+    position: fixed;
+    inset: 0;
+    background-color: rgba(9, 9, 11, 0.45);
+    z-index: 40;
+  }
+
+  .metis-sidebar-drawer {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(var(--sidebar-width), 82vw);
+    background-color: var(--surface-panel);
+    border-right: 1px solid var(--metis-border);
+    box-shadow: var(--shadow-drawer);
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .metis-nav-section {
+    display: block;
+    padding: 0.75rem 0.75rem 0.25rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-muted);
+  }
+
+  .metis-nav-link {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: 100%;
+    padding: 0.5625rem 0.75rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--ink-secondary);
+    background-color: transparent;
+    border: 0;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--transition-fast), color var(--transition-fast);
+  }
+
+  .metis-nav-link:hover {
+    background-color: var(--surface-hover);
+    color: var(--ink-primary);
+  }
+
+  /* Metis signature active state: neutral tint + full ink + 2px left blue rail */
+  .metis-nav-link-active {
+    background-color: var(--surface-hover);
+    color: var(--ink-primary);
+    font-weight: 600;
+  }
+
+  .metis-nav-link-active::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.375rem;
+    bottom: 0.375rem;
+    width: 3px;
+    border-radius: 0 2px 2px 0;
+    background-color: var(--metis-primary);
+  }
+
+  .metis-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: clip;
+  }
+
+  .metis-page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .metis-page-title {
+    font-size: 1.375rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--ink-primary);
+    line-height: 1.25;
+    margin: 0;
+  }
+
+  .metis-page-subtitle {
+    font-size: 0.8125rem;
+    color: var(--ink-muted);
+    margin: 0.25rem 0 0;
+  }
+
+  /* ------------------------------------------------------------------------
+     Cards & KPI Stat Cards (Flat 1px border, zero drop shadow)
+     ------------------------------------------------------------------------ */
+  .metis-card {
+    background-color: var(--surface-panel);
+    border: 1px solid var(--metis-border);
+    border-radius: var(--radius);
+    box-shadow: none;
+  }
+
+  .metis-card-interactive {
+    background-color: var(--surface-panel);
+    border: 1px solid var(--metis-border);
+    border-radius: var(--radius);
+    transition: border-color var(--transition-base), background-color var(--transition-base);
+    cursor: pointer;
+  }
+
+  .metis-card-interactive:hover {
+    border-color: var(--metis-border-strong);
+    background-color: var(--zinc-50);
+  }
+
+  .metis-card-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 0.75rem;
+    padding: 0.875rem 1.25rem;
+    border-bottom: 1px solid var(--metis-border);
+  }
+
+  .metis-card-title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--ink-primary);
+    margin: 0;
+  }
+
+  .metis-card-body {
+    padding: 1.125rem 1.25rem;
+  }
+
+  .metis-card-footer {
+    padding: 0.75rem 1.25rem;
+    border-top: 1px solid var(--metis-border);
+    background-color: var(--zinc-50);
+    border-radius: 0 0 var(--radius) var(--radius);
+  }
+
+  .metis-stat-card {
+    background-color: var(--surface-panel);
+    border: 1px solid var(--metis-border);
+    border-radius: var(--radius);
+    padding: 1.125rem 1.25rem;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .metis-stat-label {
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+    margin-bottom: 0.375rem;
+  }
+
+  .metis-stat-value {
+    font-size: 1.625rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-primary);
+  }
+
+  .metis-stat-meta {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--ink-muted);
+    margin-top: 0.25rem;
+  }
+
+  /* Neutral recessive icon box (Metis anti-template rule: never rainbow tiles) */
+  .metis-stat-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--surface-sunken);
+    border: 1px solid var(--metis-border);
+    color: var(--ink-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  /* ------------------------------------------------------------------------
+     Buttons
+     ------------------------------------------------------------------------ */
+  .metis-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4375rem;
+    padding: 0.5rem 0.9375rem;
+    min-height: 2.375rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.25;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color var(--transition-base), border-color var(--transition-base), color var(--transition-base);
+  }
+
+  .metis-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .metis-btn-sm {
+    padding: 0.375rem 0.75rem;
+    min-height: 2rem;
+    font-size: 0.8125rem;
+  }
+
+  .metis-btn-primary {
+    background-color: var(--metis-primary);
+    border-color: var(--metis-primary);
+    color: #ffffff;
+  }
+
+  .metis-btn-primary:hover:not(:disabled) {
+    background-color: var(--metis-primary-hover);
+    border-color: var(--metis-primary-hover);
+  }
+
+  .metis-btn-primary:active:not(:disabled) {
+    background-color: var(--metis-primary-active);
+    border-color: var(--metis-primary-active);
+  }
+
+  .metis-btn-secondary {
+    background-color: var(--surface-panel);
+    border-color: var(--metis-border-strong);
+    color: var(--ink-primary);
+  }
+
+  .metis-btn-secondary:hover:not(:disabled) {
+    background-color: var(--surface-hover);
+    border-color: var(--zinc-400);
+  }
+
+  .metis-btn-ghost {
+    background-color: transparent;
+    border-color: transparent;
+    color: var(--ink-secondary);
+  }
+
+  .metis-btn-ghost:hover:not(:disabled) {
+    background-color: var(--surface-hover);
+    color: var(--ink-primary);
+  }
+
+  .metis-btn-success {
+    background-color: var(--metis-success);
+    border-color: var(--metis-success);
+    color: #ffffff;
+  }
+
+  .metis-btn-success:hover:not(:disabled) {
+    background-color: var(--metis-success-text);
+    border-color: var(--metis-success-text);
+  }
+
+  .metis-btn-danger {
+    background-color: var(--surface-panel);
+    border-color: var(--metis-danger-border);
+    color: var(--metis-danger-text);
+  }
+
+  .metis-btn-danger:hover:not(:disabled) {
+    background-color: var(--metis-danger-subtle);
+    border-color: var(--metis-danger);
+  }
+
+  .metis-btn-danger-solid {
+    background-color: var(--metis-danger);
+    border-color: var(--metis-danger);
+    color: #ffffff;
+  }
+
+  .metis-btn-danger-solid:hover:not(:disabled) {
+    background-color: var(--metis-danger-text);
+    border-color: var(--metis-danger-text);
+  }
+
+  .metis-btn-icon {
+    width: 2.375rem;
+    height: 2.375rem;
+    padding: 0;
+    border-radius: var(--radius-sm);
+    background-color: transparent;
+    border: 1px solid transparent;
+    color: var(--ink-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color var(--transition-fast), color var(--transition-fast);
+  }
+
+  .metis-btn-icon:hover {
+    background-color: var(--surface-hover);
+    color: var(--ink-primary);
+  }
+
+  /* ------------------------------------------------------------------------
+     Forms & Inputs
+     ------------------------------------------------------------------------ */
+  .metis-label {
+    display: block;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--ink-secondary);
+    margin-bottom: 0.375rem;
+  }
+
+  .metis-input,
+  .metis-select,
+  .metis-textarea {
+    display: block;
+    width: 100%;
+    padding: 0.5625rem 0.75rem;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    color: var(--ink-primary);
+    background-color: var(--surface-panel);
+    border: 1px solid var(--metis-border-strong);
+    border-radius: var(--radius-sm);
+    transition: border-color var(--transition-base), box-shadow var(--transition-base);
+  }
+
+  /* Prevent iOS Safari auto-zoom on narrow mobile viewports */
+  @media (max-width: 639.98px) {
+    .metis-input,
+    .metis-select,
+    .metis-textarea {
+      font-size: 1rem;
+    }
+  }
+
+  .metis-input::placeholder,
+  .metis-textarea::placeholder {
+    color: var(--zinc-400);
+  }
+
+  .metis-input:focus,
+  .metis-select:focus,
+  .metis-textarea:focus {
+    outline: none;
+    border-color: var(--metis-primary);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  }
+
+  .metis-input:disabled,
+  .metis-select:disabled,
+  .metis-textarea:disabled {
+    background-color: var(--surface-sunken);
+    color: var(--ink-muted);
+    cursor: not-allowed;
+  }
+
+  .metis-input-error {
+    border-color: var(--metis-danger);
+  }
+
+  .metis-input-error:focus {
+    border-color: var(--metis-danger);
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
+  }
+
+  .metis-field-error {
+    margin-top: 0.3125rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--metis-danger-text);
+  }
+
+  .metis-checkbox {
+    width: 1rem;
+    height: 1rem;
+    border-radius: 0.25rem;
+    border: 1px solid var(--metis-border-strong);
+    accent-color: var(--metis-primary);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  /* ------------------------------------------------------------------------
+     Tables (Responsive horizontal scroll contained inside border)
+     ------------------------------------------------------------------------ */
+  .metis-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .metis-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+    text-align: left;
+  }
+
+  .metis-table thead th {
+    padding: 0.625rem 0.875rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ink-muted);
+    background-color: var(--zinc-50);
+    border-bottom: 1px solid var(--metis-border);
+    white-space: nowrap;
+  }
+
+  .metis-table tbody td {
+    padding: 0.75rem 0.875rem;
+    vertical-align: middle;
+    color: var(--ink-primary);
+    border-bottom: 1px solid var(--metis-border);
+  }
+
+  .metis-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .metis-table tbody tr:hover {
+    background-color: var(--zinc-50);
+  }
+
+  /* ------------------------------------------------------------------------
+     Badges & Status Pills (Understated, high-contrast, never glowing)
+     ------------------------------------------------------------------------ */
+  .metis-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3125rem;
+    padding: 0.1875rem 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.35;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+
+  .metis-badge-neutral {
+    background-color: var(--surface-sunken);
+    border-color: var(--metis-border);
+    color: var(--ink-secondary);
+  }
+
+  .metis-badge-primary {
+    background-color: var(--metis-primary-subtle);
+    border-color: var(--metis-primary-border);
+    color: var(--metis-primary-text);
+  }
+
+  .metis-badge-success {
+    background-color: var(--metis-success-subtle);
+    border-color: var(--metis-success-border);
+    color: var(--metis-success-text);
+  }
+
+  .metis-badge-warning {
+    background-color: var(--metis-warning-subtle);
+    border-color: var(--metis-warning-border);
+    color: var(--metis-warning-text);
+  }
+
+  .metis-badge-danger {
+    background-color: var(--metis-danger-subtle);
+    border-color: var(--metis-danger-border);
+    color: var(--metis-danger-text);
+  }
+
+  .metis-badge-info {
+    background-color: var(--metis-info-subtle);
+    border-color: var(--metis-info-border);
+    color: var(--metis-info-text);
+  }
+
+  /* ------------------------------------------------------------------------
+     Alerts & Inline Callouts
+     ------------------------------------------------------------------------ */
+  .metis-alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    padding: 0.75rem 0.875rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--metis-border);
+    font-size: 0.8125rem;
+    line-height: 1.45;
+  }
+
+  .metis-alert-danger {
+    background-color: var(--metis-danger-subtle);
+    border-color: var(--metis-danger-border);
+    color: var(--metis-danger-text);
+  }
+
+  .metis-alert-warning {
+    background-color: var(--metis-warning-subtle);
+    border-color: var(--metis-warning-border);
+    color: var(--metis-warning-text);
+  }
+
+  .metis-alert-success {
+    background-color: var(--metis-success-subtle);
+    border-color: var(--metis-success-border);
+    color: var(--metis-success-text);
+  }
+
+  .metis-alert-info {
+    background-color: var(--metis-info-subtle);
+    border-color: var(--metis-info-border);
+    color: var(--metis-info-text);
+  }
+
+  .metis-alert-neutral {
+    background-color: var(--surface-sunken);
+    border-color: var(--metis-border);
+    color: var(--ink-secondary);
+  }
+
+  /* ------------------------------------------------------------------------
+     Tabs & Segmented Controls
+     ------------------------------------------------------------------------ */
+  .metis-tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    background-color: var(--surface-sunken);
+    border: 1px solid var(--metis-border);
+    border-radius: var(--radius-sm);
+  }
+
+  .metis-tab {
+    padding: 0.375rem 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--ink-secondary);
+    background-color: transparent;
+    border: 0;
+    border-radius: 0.25rem;
+    cursor: pointer;
+    transition: background-color var(--transition-fast), color var(--transition-fast);
+  }
+
+  .metis-tab:hover {
+    color: var(--ink-primary);
+  }
+
+  .metis-tab-active {
+    background-color: var(--surface-panel);
+    color: var(--ink-primary);
+    font-weight: 600;
+    box-shadow: var(--shadow-sm);
+  }
+
+  /* ------------------------------------------------------------------------
+     Modals & Floating Dialogs
+     ------------------------------------------------------------------------ */
+  .metis-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background-color: rgba(9, 9, 11, 0.48);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+  }
+
+  .metis-modal {
+    width: 100%;
+    max-width: 34rem;
+    max-height: calc(100dvh - 2rem);
+    display: flex;
+    flex-direction: column;
+    background-color: var(--surface-panel);
+    border: 1px solid var(--metis-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-modal);
+    overflow: hidden;
+  }
+
+  .metis-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--metis-border);
+    flex-shrink: 0;
+  }
+
+  .metis-modal-body {
+    padding: 1.25rem;
+    overflow-y: auto;
+    flex: 1 1 auto;
+  }
+
+  .metis-modal-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding: 0.875rem 1.25rem;
+    border-top: 1px solid var(--metis-border);
+    background-color: var(--zinc-50);
+    flex-shrink: 0;
+  }
+
+  /* ------------------------------------------------------------------------
+     File Dropzone & Empty State
+     ------------------------------------------------------------------------ */
+  .metis-dropzone {
+    border: 1.5px dashed var(--metis-border-strong);
+    border-radius: var(--radius);
+    background-color: var(--zinc-50);
+    padding: 1.5rem 1rem;
+    text-align: center;
+    transition: border-color var(--transition-base), background-color var(--transition-base);
+    cursor: pointer;
+  }
+
+  .metis-dropzone:hover {
+    border-color: var(--metis-primary);
+    background-color: var(--metis-primary-subtle);
+  }
+
+  .metis-empty {
+    text-align: center;
+    padding: 2.5rem 1.5rem;
+    color: var(--ink-muted);
+  }
+
+  /* ------------------------------------------------------------------------
+     Metis Authentication Layout (Ported from src-modern/styles/scss/pages/_login.scss)
+     ------------------------------------------------------------------------ */
+  .metis-auth-layout {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: grid;
+    grid-template-columns: 1fr;
+    background-color: var(--surface-panel);
+    color: var(--ink-primary);
+    overflow-x: clip;
+  }
+
+  @media (min-width: 992px) {
+    .metis-auth-layout {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  @media (min-width: 1400px) {
+    .metis-auth-layout {
+      grid-template-columns: 1fr 1.08fr;
+    }
+  }
+
+  .metis-auth-main {
+    display: flex;
+    flex-direction: column;
+    padding: 1.25rem;
+    min-width: 0;
+  }
+
+  @media (min-width: 576px) {
+    .metis-auth-main {
+      padding: 2rem;
+    }
+  }
+
+  @media (min-width: 992px) {
+    .metis-auth-main {
+      padding: 2.5rem 3rem;
+    }
+  }
+
+  .metis-auth-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 2rem;
+    flex-wrap: wrap;
+  }
+
+  .metis-auth-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.625rem;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: var(--ink-primary);
+    text-decoration: none;
+  }
+
+  .metis-auth-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    width: 100%;
+    max-width: 24rem;
+    margin-inline: auto;
+    padding-block: 1rem;
+  }
+
+  .metis-auth-heading {
+    margin-bottom: 1.5rem;
+  }
+
+  .metis-auth-heading h1 {
+    font-size: 1.5rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    margin: 0 0 0.375rem;
+    color: var(--ink-primary);
+  }
+
+  .metis-auth-heading p {
+    font-size: 0.875rem;
+    color: var(--ink-muted);
+    margin: 0;
+    line-height: 1.5;
+  }
+
+  .metis-auth-password {
+    position: relative;
+  }
+
+  .metis-auth-password .metis-input {
+    padding-right: 2.75rem;
+  }
+
+  .metis-auth-password-toggle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: 2.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: var(--ink-muted);
+    cursor: pointer;
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    transition: color var(--transition-fast);
+  }
+
+  .metis-auth-password-toggle:hover {
+    color: var(--ink-primary);
+  }
+
+  .metis-auth-legal {
+    margin-top: 2rem;
+    margin-bottom: 0;
+    font-size: 0.75rem;
+    color: var(--ink-muted);
+    text-align: center;
+    line-height: 1.5;
+  }
+
+  .metis-auth-aside {
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    padding: 3rem;
+    background-color: var(--surface-sunken);
+    border-left: 1px solid var(--metis-border);
+  }
+
+  @media (min-width: 992px) {
+    .metis-auth-aside {
+      display: flex;
+    }
+  }
+
+  .metis-auth-aside-inner {
+    max-width: 28rem;
+    margin-inline: auto;
+  }
+
+  .metis-auth-quote {
+    font-size: 1.25rem;
+    line-height: 1.45;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+    color: var(--ink-primary);
+    margin: 0 0 1.5rem;
+  }
+
+  .metis-auth-points {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 2rem;
+  }
+
+  .metis-auth-points li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    padding-block: 0.45rem;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--ink-secondary);
+  }
+
+  .metis-auth-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.25rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--metis-border);
+    margin: 0;
+  }
+
+  .metis-auth-stats dt {
+    font-size: 1.0625rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-primary);
+  }
+
+  .metis-auth-stats dd {
+    margin: 0.125rem 0 0;
+    font-size: 0.6875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-muted);
+  }
+
+  /* Tabular numerals helper */
+  .metis-num {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
+}

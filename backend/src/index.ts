@@ -51,6 +51,8 @@ app.get("/", (_req: Request, res: Response) => {
       "POST /api/ai/triage",
       "POST /api/ai/surveys/generate",
       "POST /api/ai/surveys/publish",
+      "GET /api/ai/surveys/event/:eventId",
+      "PATCH /api/ai/surveys/:tokenOrId/status",
       "GET /api/ai/surveys/public/:token",
       "POST /api/ai/surveys/public/:token/responses",
       "POST /api/ai/surveys/analyze",

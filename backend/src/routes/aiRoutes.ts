@@ -25,6 +25,7 @@ import {
 } from "../services/emailService.js";
 import {
   createEmailDispatchRecord,
+  findPublishedSurveyByEventId,
   findPublishedSurveyByTokenOrId,
   listEmailDispatches,
   listInstitutionalRecipients,
@@ -32,6 +33,7 @@ import {
   type RecipientRole,
   savePublicSurveyResponse,
   updateEmailDispatchRecord,
+  updatePublishedSurveyStatus,
   upsertPublishedSurvey,
 } from "../services/syndicationStore.js";
 
@@ -335,13 +337,17 @@ router.post(
         endTime: parsedMeta.endTime ?? body.endTime ?? body.end_time,
         venue: parsedMeta.venue ?? body.venue,
         description: parsedMeta.description ?? body.description,
-        budget: parsedMeta.budget ?? body.budget ?? body.estimated_budget,
         expectedAttendees:
           parsedMeta.expectedAttendees ??
           parseOptionalNumber(body.expectedAttendees ?? body.proposed_attendees),
         hasExternalGuests:
           parsedMeta.hasExternalGuests ??
           (body.hasExternalGuests === "true" || body.hasExternalGuests === true),
+        budgetDeclaration:
+          parsedMeta.budgetDeclaration ??
+          (body.budgetDeclaration === "with_budget" || body.budgetDeclaration === "no_budget"
+            ? body.budgetDeclaration
+            : undefined),
       };
 
       const { modelUsed, ...result } = await preScreenDocuments(documents, metadata);
@@ -444,7 +450,6 @@ router.post("/triage", async (req: Request, res: Response): Promise<void> => {
       expectedCrowdSize: parseOptionalNumber(
         body.expectedCrowdSize ?? body.expectedAttendees ?? body.proposed_attendees
       ),
-      budget: body.budget ?? body.estimated_budget,
       hasExternalGuests: Boolean(body.hasExternalGuests ?? body.has_external_guests),
       tags: Array.isArray(body.tags) ? body.tags : undefined,
     });
@@ -569,6 +574,7 @@ router.post("/surveys/publish", async (req: Request, res: Response): Promise<voi
       eventId,
       surveyToken: typeof body.surveyToken === "string" ? body.surveyToken : undefined,
       survey,
+      isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
       eventMeta: body.eventMeta,
     });
 
@@ -629,6 +635,10 @@ router.post("/surveys/public/:token/responses", async (req: Request, res: Respon
     const body = req.body || {};
 
     const published = await findPublishedSurveyByTokenOrId(token);
+    if (published && !published.is_active) {
+      res.status(403).json({ error: "This post-event evaluation survey has been closed." });
+      return;
+    }
     const eventId =
       published?.event_id ?? parseOptionalNumber(body.eventId ?? body.event_id);
 
@@ -649,6 +659,58 @@ router.post("/surveys/public/:token/responses", async (req: Request, res: Respon
     res.status(201).json({ response: responseRecord });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to submit survey response.";
+    res.status(400).json({ error: message });
+  }
+});
+
+/**
+ * GET /api/ai/surveys/event/:eventId
+ * Returns the latest published survey metadata for an event.
+ */
+router.get("/surveys/event/:eventId", async (req: Request, res: Response): Promise<void> => {
+  try {
+    const eventId = parseOptionalNumber(req.params.eventId);
+    if (!eventId) {
+      res.status(400).json({ error: "Valid numeric eventId is required." });
+      return;
+    }
+    const survey = await findPublishedSurveyByEventId(eventId);
+    res.json({
+      eventId,
+      survey,
+      surveyUrl: survey ? `${env.publicSurveyBaseUrl}/survey/${survey.survey_token}` : null,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to fetch event survey.";
+    res.status(500).json({ error: message });
+  }
+});
+
+/**
+ * PATCH /api/ai/surveys/:tokenOrId/status
+ * Toggles a published survey's is_active flag (UC-05 Dept Heads Close / Activate survey).
+ */
+router.patch("/surveys/:tokenOrId/status", async (req: Request, res: Response): Promise<void> => {
+  try {
+    const tokenOrId = String(req.params.tokenOrId || "").trim();
+    if (!tokenOrId) {
+      res.status(400).json({ error: "Survey token or ID is required." });
+      return;
+    }
+    const body = req.body || {};
+    if (body.isActive === undefined && body.is_active === undefined) {
+      res.status(400).json({ error: "isActive boolean field is required." });
+      return;
+    }
+    const isActive = Boolean(body.isActive ?? body.is_active);
+    const updated = await updatePublishedSurveyStatus(tokenOrId, isActive);
+    if (!updated) {
+      res.status(404).json({ error: "Survey not found." });
+      return;
+    }
+    res.json({ survey: updated });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to update survey status.";
     res.status(400).json({ error: message });
   }
 });
@@ -804,6 +866,14 @@ router.post(
         return;
       }
 
+      if (publishedSurvey && !publishedSurvey.is_active) {
+        res.status(400).json({
+          error:
+            "This event's post-event survey is currently closed. Activate the survey before dispatching institutional emails.",
+        });
+        return;
+      }
+
       // 3. Resolve active institutional distribution lists matching targetRoles & optional department
       const { recipients: dbRecipients, storage: recipientStorage } =
         await listInstitutionalRecipients({
@@ -845,6 +915,14 @@ router.post(
         if (filteredFallback.length > 0) {
           recipientEmails = filteredFallback;
         }
+      }
+
+      if (recipientEmails.length === 0) {
+        res.status(400).json({
+          error:
+            "No active institutional distribution lists matched the selected audience. Add or activate a campus group email in the Mailing List tab first.",
+        });
+        return;
       }
 
       // 4. Create dispatch record in 'SENDING' state

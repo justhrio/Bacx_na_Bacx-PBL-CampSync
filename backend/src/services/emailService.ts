@@ -178,6 +178,7 @@ async function sendBatchViaResend(
 
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
+    signal: AbortSignal.timeout(12_000),
     headers: {
       Authorization: `Bearer ${env.resend.apiKey}`,
       "Content-Type": "application/json",
@@ -288,18 +289,62 @@ export async function sendInstitutionalAnnouncementEmail(
           "[EmailService] Live SMTP failed; failing over to Resend API:",
           smtpError instanceof Error ? smtpError.message : smtpError
         );
-        const fallbackIds: string[] = [];
-        for (const batch of batches) {
-          const id = await sendBatchViaResend(batch, params.subject, params.html, params.text);
-          fallbackIds.push(id);
+        try {
+          const fallbackIds: string[] = [];
+          for (const batch of batches) {
+            const id = await sendBatchViaResend(batch, params.subject, params.html, params.text);
+            fallbackIds.push(id);
+          }
+          return {
+            provider: "resend",
+            isSandbox: false,
+            previewUrl: null,
+            recipientCount: recipients.length,
+            batchCount: batches.length,
+            messageIds: fallbackIds,
+          };
+        } catch (resendErr) {
+          if (env.requireLiveEmail) {
+            throw resendErr;
+          }
+          console.warn(
+            "[EmailService] Resend failover also failed; falling back to Ethereal Sandbox:",
+            resendErr instanceof Error ? resendErr.message : resendErr
+          );
+          const sandboxResult = await sendBatchesViaEtherealSandbox(
+            batches,
+            params.subject,
+            params.html,
+            params.text
+          );
+          return {
+            provider: "sandbox",
+            isSandbox: true,
+            previewUrl: sandboxResult.previewUrl,
+            recipientCount: recipients.length,
+            batchCount: batches.length,
+            messageIds: sandboxResult.messageIds,
+          };
         }
+      }
+      if (!env.requireLiveEmail) {
+        console.warn(
+          "[EmailService] Live SMTP failed and Resend is not configured; falling back to Ethereal Sandbox:",
+          smtpError instanceof Error ? smtpError.message : smtpError
+        );
+        const sandboxResult = await sendBatchesViaEtherealSandbox(
+          batches,
+          params.subject,
+          params.html,
+          params.text
+        );
         return {
-          provider: "resend",
-          isSandbox: false,
-          previewUrl: null,
+          provider: "sandbox",
+          isSandbox: true,
+          previewUrl: sandboxResult.previewUrl,
           recipientCount: recipients.length,
           batchCount: batches.length,
-          messageIds: fallbackIds,
+          messageIds: sandboxResult.messageIds,
         };
       }
       throw smtpError;
@@ -308,18 +353,42 @@ export async function sendInstitutionalAnnouncementEmail(
 
   // 2. Live Resend REST API
   if (isResendConfigured()) {
-    for (const batch of batches) {
-      const id = await sendBatchViaResend(batch, params.subject, params.html, params.text);
-      messageIds.push(id);
+    try {
+      for (const batch of batches) {
+        const id = await sendBatchViaResend(batch, params.subject, params.html, params.text);
+        messageIds.push(id);
+      }
+      return {
+        provider: "resend",
+        isSandbox: false,
+        previewUrl: null,
+        recipientCount: recipients.length,
+        batchCount: batches.length,
+        messageIds,
+      };
+    } catch (resendErr) {
+      if (env.requireLiveEmail) {
+        throw resendErr;
+      }
+      console.warn(
+        "[EmailService] Live Resend API failed; falling back to Ethereal Sandbox:",
+        resendErr instanceof Error ? resendErr.message : resendErr
+      );
+      const sandboxResult = await sendBatchesViaEtherealSandbox(
+        batches,
+        params.subject,
+        params.html,
+        params.text
+      );
+      return {
+        provider: "sandbox",
+        isSandbox: true,
+        previewUrl: sandboxResult.previewUrl,
+        recipientCount: recipients.length,
+        batchCount: batches.length,
+        messageIds: sandboxResult.messageIds,
+      };
     }
-    return {
-      provider: "resend",
-      isSandbox: false,
-      previewUrl: null,
-      recipientCount: recipients.length,
-      batchCount: batches.length,
-      messageIds,
-    };
   }
 
   // 3. No live credentials set: fail only if REQUIRE_LIVE_EMAIL=true, otherwise use Nodemailer Ethereal Sandbox Relay

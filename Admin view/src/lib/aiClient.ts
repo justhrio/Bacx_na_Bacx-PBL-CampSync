@@ -39,14 +39,16 @@ export function isAiBackendConfigured(): boolean {
 function requireAiBackendUrl(): string {
   const baseUrl = getAiBackendUrl();
   if (!baseUrl) {
-    throw new Error("The AI auditing service is not configured for this environment.");
+    throw new Error("The backend service is not configured for this environment.");
   }
   return baseUrl;
 }
 
 // ============================================================================
-// Shared AI Types (matching backend/src/schemas/aiSchemas.ts)
+// Shared Types (1:1 with backend/src/schemas/aiSchemas.ts — UC-03..UC-08)
 // ============================================================================
+
+export type BudgetDeclaration = "with_budget" | "no_budget";
 
 export interface SignatureCheckResult {
   signaturesDetected: boolean;
@@ -70,12 +72,9 @@ export interface ExecutiveEventSummary {
 export interface FormComplianceSummary {
   apfDetected: boolean;
   apfFormVersion: string;
-  requisitionFormDetected: boolean;
-  requisitionFormRequired: boolean;
-  requisitionType: "PAYMENT" | "PURCHASE" | "BOTH" | "NONE";
-  budgetRequested: boolean;
-  detectedBudgetTotal: number;
-  requiresDeptHeadBudgetReview: boolean;
+  adviserSignaturePresent: boolean;
+  waiversRequired: boolean;
+  waiversAttached: boolean;
   detectedActivityNature: string;
   conditionalFormsTriggered: string[];
 }
@@ -125,7 +124,10 @@ export function extractDefectItems(result: PreScreenResult): CategorizedDefect[]
   for (const file of result.missingFiles || []) {
     defects.push({ category: "Missing File", detail: file });
   }
-  if (!result.signatureCheck?.signaturesDetected && (result.signatureCheck?.missingSignatureLines?.length || 0) === 0) {
+  if (
+    !result.signatureCheck?.signaturesDetected &&
+    (result.signatureCheck?.missingSignatureLines?.length || 0) === 0
+  ) {
     defects.push({
       category: "Missing Signature",
       detail: "No handwritten/digital signatures or official stamps were detected on the attached document(s).",
@@ -140,7 +142,6 @@ export function extractDefectItems(result: PreScreenResult): CategorizedDefect[]
   for (const inc of result.inconsistencies || []) {
     defects.push({ category: "Inconsistency", detail: inc });
   }
-  // Include unmet checklist gaps only if not already captured above
   if (defects.length === 0) {
     for (const row of result.checklistEvaluation || []) {
       if (!row.met) {
@@ -191,9 +192,12 @@ export interface GeneratedSurveyResult {
 }
 
 export interface SurveyResponseEntry {
+  id?: string;
+  respondentRole?: string;
   rating?: number;
   comment?: string;
   answers?: Record<string, string | number>;
+  submittedAt?: string;
 }
 
 export interface SurveyDiagnosticsResult {
@@ -213,9 +217,9 @@ export interface ProposalFormMetadata {
   endTime?: string;
   venue?: string;
   description?: string;
-  budget?: string | number;
   expectedAttendees?: number;
   hasExternalGuests?: boolean;
+  budgetDeclaration?: BudgetDeclaration;
 }
 
 export interface TriageProposalInput {
@@ -227,7 +231,6 @@ export interface TriageProposalInput {
   venue?: string;
   description?: string;
   expectedCrowdSize?: number;
-  budget?: number | string;
   hasExternalGuests?: boolean;
   tags?: string[];
 }
@@ -268,36 +271,140 @@ export interface EventDocumentsPayload {
 }
 
 // ============================================================================
-// HTTP Helpers
+// Deterministic Date & Logistics Priority Fallback (UC-04 — NO budget factor)
+// ============================================================================
+
+export function computeFallbackTriage(proposal: TriageProposalInput): TriageResult {
+  let days: number | null =
+    typeof proposal.daysUntilEvent === "number" && Number.isFinite(proposal.daysUntilEvent)
+      ? Math.round(proposal.daysUntilEvent)
+      : null;
+
+  if (days === null && proposal.eventDate) {
+    const target = new Date(proposal.eventDate).getTime();
+    if (!Number.isNaN(target)) {
+      days = Math.round((target - Date.now()) / (1000 * 60 * 60 * 24));
+    }
+  }
+
+  const crowd = typeof proposal.expectedCrowdSize === "number" ? proposal.expectedCrowdSize : 0;
+  const venue = proposal.venue || "";
+  const isSpecialVenue =
+    /\b(mph\s*1|multipurpose\s+hall|multi-purpose\s+hall|off[-\s]?campus|auditorium|gym)\b/i.test(
+      venue
+    );
+  const external = Boolean(proposal.hasExternalGuests);
+
+  const riskFlags: string[] = [];
+  let complexity = 3;
+
+  if (days !== null && days <= 4) {
+    riskFlags.push(
+      `Short lead time (${days <= 0 ? "imminent/past date" : `${days} day(s) remaining`})`
+    );
+    complexity += 3;
+  } else if (days !== null && days <= 10) {
+    riskFlags.push(`Moderate lead time (${days} days remaining)`);
+    complexity += 1;
+  }
+
+  if (crowd >= 150) {
+    riskFlags.push(`Large expected crowd (${crowd} attendees)`);
+    complexity += 2;
+  } else if (crowd >= 80) {
+    complexity += 1;
+  }
+
+  if (isSpecialVenue) {
+    riskFlags.push(`High-coordination venue (${venue})`);
+    complexity += 2;
+  }
+
+  if (external) {
+    riskFlags.push("External guests / speakers declared");
+    complexity += 2;
+  }
+
+  let priorityTier: "P1" | "P2" | "P3" = "P3";
+  if (
+    (days !== null && days <= 4) ||
+    ((days === null || days <= 10) && (crowd >= 150 || isSpecialVenue || external))
+  ) {
+    priorityTier = "P1";
+  } else if (
+    (days !== null && days <= 14) ||
+    crowd >= 50 ||
+    isSpecialVenue ||
+    external
+  ) {
+    priorityTier = "P2";
+  }
+
+  const rationale =
+    priorityTier === "P1"
+      ? "Prioritized as P1 based on tight event lead time and/or elevated venue, crowd, or external guest coordination requirements."
+      : priorityTier === "P2"
+      ? "Assigned P2 standard priority based on upcoming schedule window and moderate campus coordination needs."
+      : "Assigned P3 advance priority with sufficient lead time and standard logistical complexity.";
+
+  return {
+    priorityTier,
+    complexityScore: Math.max(1, Math.min(10, Math.round(complexity))),
+    riskFlags,
+    rationale,
+  };
+}
+
+// ============================================================================
+// HTTP Helpers (with bounded timeout so UI never hangs)
 // ============================================================================
 
 function sanitizeErrorMessage(raw?: string, status?: number): string {
   const defaultMsg =
     status !== undefined
-      ? `Automated AI analysis failed (HTTP ${status}).`
-      : "The AI service is temporarily unavailable. Please retry in a moment.";
+      ? `Service request failed (HTTP ${status}).`
+      : "The automated service is temporarily unavailable. Please retry in a moment.";
   if (!raw) return defaultMsg;
   const trimmed = raw.trim();
-  if (trimmed.startsWith("{") || trimmed.includes("\"error\":{")) {
-    if (trimmed.includes("503") || trimmed.includes("UNAVAILABLE") || trimmed.includes("high demand")) {
-      return "The Gemini AI service is temporarily experiencing high demand. Please refresh in a moment.";
+  if (trimmed.startsWith("{") || trimmed.includes('"error":{')) {
+    if (
+      trimmed.includes("503") ||
+      trimmed.includes("UNAVAILABLE") ||
+      trimmed.includes("high demand")
+    ) {
+      return "The analysis service is experiencing high demand. Please retry in a moment.";
     }
-    if (trimmed.includes("404") || trimmed.includes("NOT_FOUND") || trimmed.includes("no longer available")) {
-      return "The deployed AI backend is still serving an older Gemini model build (404). Promote the latest backend deployment to Production in Vercel.";
+    if (
+      trimmed.includes("404") ||
+      trimmed.includes("NOT_FOUND") ||
+      trimmed.includes("no longer available")
+    ) {
+      return "The backend service could not find the requested endpoint or model (404).";
     }
     return defaultMsg;
   }
   return trimmed;
 }
 
-async function safeFetch(url: string, init?: RequestInit): Promise<Response> {
+async function safeFetch(
+  url: string,
+  init?: RequestInit,
+  timeoutMs = 28_000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, init);
+    return await fetch(url, {
+      ...init,
+      signal: init?.signal ?? controller.signal,
+    });
   } catch (err) {
-    console.error("[CampusSync AI] Network fetch error:", { url, err });
+    console.error("[CampusSync API] Network fetch error:", { url, err });
     throw new Error(
-      "The AI backend took too long to respond or could not be reached. Please click Retry in a moment."
+      "The backend service timed out or could not be reached. Please retry in a moment."
     );
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -311,20 +418,18 @@ async function handleApiResponse<T>(url: string, res: Response): Promise<T> {
     // Non-JSON response
   }
   if (!res.ok) {
-    console.error("[CampusSync AI] Endpoint error:", {
+    console.error("[CampusSync API] Endpoint error:", {
       url,
       status: res.status,
       error: payload?.error ?? rawText,
     });
     if (res.status === 413) {
       throw new Error(
-        "The uploaded file exceeds the 4.5 MB serverless payload limit. Please upload a smaller PDF or scan."
+        "The uploaded file exceeds the serverless payload limit. Please upload a smaller PDF or scan."
       );
     }
     if (res.status === 504) {
-      throw new Error(
-        "The AI service timed out while waiting for Gemini. Please click Retry."
-      );
+      throw new Error("The service timed out while processing this request. Please retry.");
     }
     throw new Error(sanitizeErrorMessage(payload?.error || rawText, res.status));
   }
@@ -346,10 +451,11 @@ export async function uploadEventDocuments(
       formData.append("preScreenResult", JSON.stringify(preScreenResult));
     }
 
-    const res = await fetch(`${baseUrl}/api/ai/events/${eventId}/documents`, {
-      method: "POST",
-      body: formData,
-    });
+    const res = await safeFetch(
+      `${baseUrl}/api/ai/events/${eventId}/documents`,
+      { method: "POST", body: formData },
+      20_000
+    );
     if (!res.ok) return null;
     const data = await res.json();
     return {
@@ -361,7 +467,7 @@ export async function uploadEventDocuments(
       preScreenResult: data.preScreenResult ?? null,
     };
   } catch (err) {
-    console.error("[CampusSync AI] Document relay upload failed:", err);
+    console.error("[CampusSync API] Document relay upload failed:", err);
     return null;
   }
 }
@@ -373,7 +479,11 @@ export async function fetchEventDocuments(
   if (!baseUrl) return null;
 
   try {
-    const res = await fetch(`${baseUrl}/api/ai/events/${eventId}/documents`);
+    const res = await safeFetch(
+      `${baseUrl}/api/ai/events/${eventId}/documents`,
+      undefined,
+      10_000
+    );
     if (!res.ok) return null;
     const data = await res.json();
     return {
@@ -385,7 +495,7 @@ export async function fetchEventDocuments(
       preScreenResult: data.preScreenResult ?? null,
     };
   } catch (err) {
-    console.error("[CampusSync AI] Fetch event documents failed:", err);
+    console.error("[CampusSync API] Fetch event documents failed:", err);
     return null;
   }
 }
@@ -440,28 +550,51 @@ export async function runDocumentPreScreen(params: {
 export async function runProposalTriage(
   proposal: TriageProposalInput
 ): Promise<TriageResult> {
-  const baseUrl = requireAiBackendUrl();
-  const endpoint = `${baseUrl}/api/ai/triage`;
-  const res = await safeFetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(proposal),
-  });
-  return handleApiResponse<TriageResult>(endpoint, res);
+  try {
+    const baseUrl = requireAiBackendUrl();
+    const endpoint = `${baseUrl}/api/ai/triage`;
+    const res = await safeFetch(
+      endpoint,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(proposal),
+      },
+      22_000
+    );
+    return await handleApiResponse<TriageResult>(endpoint, res);
+  } catch {
+    return computeFallbackTriage(proposal);
+  }
 }
 
 export async function runBatchProposalTriage(
   proposals: Array<TriageProposalInput & { eventId: number }>
 ): Promise<BatchTriageItem[]> {
-  const baseUrl = requireAiBackendUrl();
-  const endpoint = `${baseUrl}/api/ai/triage`;
-  const res = await safeFetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ proposals }),
-  });
-  const data = await handleApiResponse<{ results: BatchTriageItem[] }>(endpoint, res);
-  return data.results || [];
+  if (!proposals.length) return [];
+  try {
+    const baseUrl = requireAiBackendUrl();
+    const endpoint = `${baseUrl}/api/ai/triage`;
+    const res = await safeFetch(
+      endpoint,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ proposals }),
+      },
+      24_000
+    );
+    const data = await handleApiResponse<{ results: BatchTriageItem[] }>(endpoint, res);
+    if (Array.isArray(data.results) && data.results.length > 0) {
+      return data.results;
+    }
+  } catch {
+    // Fall back to deterministic date + logistics sorting per UC-04
+  }
+  return proposals.map((p) => ({
+    eventId: p.eventId,
+    ...computeFallbackTriage(p),
+  }));
 }
 
 export async function generateAiSurvey(
@@ -472,7 +605,10 @@ export async function generateAiSurvey(
   const res = await safeFetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify({
+      ...input,
+      questionCount: Math.max(5, Math.min(8, Math.round(input.questionCount ?? 6))),
+    }),
   });
   return handleApiResponse<GeneratedSurveyResult>(endpoint, res);
 }
@@ -480,6 +616,11 @@ export async function generateAiSurvey(
 export async function analyzeAiSurveyFeedback(
   input: SurveyDiagnosticsInput
 ): Promise<SurveyDiagnosticsResult> {
+  if (!input.responses || input.responses.length === 0) {
+    throw new Error(
+      "No attendee survey responses have been submitted yet. Collect at least one response before analyzing feedback."
+    );
+  }
   const baseUrl = requireAiBackendUrl();
   const endpoint = `${baseUrl}/api/ai/surveys/analyze`;
   const res = await safeFetch(endpoint, {
@@ -491,7 +632,7 @@ export async function analyzeAiSurveyFeedback(
 }
 
 // ============================================================================
-// 5. Institutional Email Syndication & Public Survey APIs
+// Institutional Email Syndication & Public Survey APIs (UC-02, UC-05, UC-08)
 // ============================================================================
 
 export type RecipientRole = "student" | "faculty" | "staff" | "all_campus";
@@ -587,6 +728,7 @@ export async function publishAiSurvey(params: {
   eventId: number;
   surveyToken?: string;
   survey: GeneratedSurveyResult;
+  isActive?: boolean;
   publicBaseUrl?: string;
   eventMeta?: {
     title: string;
@@ -605,14 +747,58 @@ export async function publishAiSurvey(params: {
   return handleApiResponse<PublishedSurveyResponse>(endpoint, res);
 }
 
+export async function fetchEventSurveyFromBackend(
+  eventId: number
+): Promise<{ survey: PublishedSurveyResponse["survey"] | null; surveyUrl: string | null } | null> {
+  const baseUrl = getAiBackendUrl();
+  if (!baseUrl) return null;
+  try {
+    const res = await safeFetch(
+      `${baseUrl}/api/ai/surveys/event/${eventId}`,
+      undefined,
+      10_000
+    );
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export async function updateBackendSurveyStatus(
+  tokenOrId: string,
+  isActive: boolean
+): Promise<PublishedSurveyResponse["survey"] | null> {
+  const baseUrl = getAiBackendUrl();
+  if (!baseUrl) return null;
+  try {
+    const res = await safeFetch(
+      `${baseUrl}/api/ai/surveys/${encodeURIComponent(tokenOrId)}/status`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive }),
+      },
+      10_000
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data?.survey ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchPublicSurveyFromBackend(
   token: string
 ): Promise<PublishedSurveyResponse["survey"] | null> {
   const baseUrl = getAiBackendUrl();
   if (!baseUrl) return null;
   try {
-    const res = await fetch(
-      `${baseUrl}/api/ai/surveys/public/${encodeURIComponent(token)}`
+    const res = await safeFetch(
+      `${baseUrl}/api/ai/surveys/public/${encodeURIComponent(token)}`,
+      undefined,
+      10_000
     );
     if (!res.ok) return null;
     const data = await res.json();
@@ -650,14 +836,21 @@ export async function fetchBackendSurveyResponses(
   const baseUrl = getAiBackendUrl();
   if (!baseUrl) return [];
   try {
-    const res = await fetch(`${baseUrl}/api/ai/surveys/event/${eventId}/responses`);
+    const res = await safeFetch(
+      `${baseUrl}/api/ai/surveys/event/${eventId}/responses`,
+      undefined,
+      10_000
+    );
     if (!res.ok) return [];
     const data = await res.json();
     if (!Array.isArray(data?.responses)) return [];
     return data.responses.map((r: any) => ({
+      id: r.id,
+      respondentRole: r.respondent_role || r.answers?.__respondent_role || "student",
       rating: typeof r.overall_rating === "number" ? r.overall_rating : undefined,
       comment: r.comment || "",
       answers: r.answers || undefined,
+      submittedAt: r.submitted_at,
     }));
   } catch {
     return [];
@@ -670,7 +863,15 @@ export async function syndicateEventEmail(
   const baseUrl = requireAiBackendUrl();
   const endpoint = `${baseUrl}/api/ai/syndicate-email`;
 
-  // Filter poster attachments strictly under 2.5 MB to stay safely within serverless limits
+  // Strictly omit internal feedback / remarks from eventSnapshot before sending
+  const cleanSnapshot = params.eventSnapshot ? { ...params.eventSnapshot } : undefined;
+  if (cleanSnapshot) {
+    delete cleanSnapshot.admin_feedback;
+    delete cleanSnapshot.dept_head_feedback;
+    delete cleanSnapshot.internal_notes;
+    delete cleanSnapshot.ai_prescreen_result;
+  }
+
   const eligibleFiles = (params.posterFiles || [])
     .filter((f) => f.size > 0 && f.size <= 2.5 * 1024 * 1024)
     .slice(0, 2);
@@ -689,8 +890,8 @@ export async function syndicateEventEmail(
     if (params.targetDepartment) {
       formData.append("targetDepartment", params.targetDepartment);
     }
-    if (params.eventSnapshot) {
-      formData.append("eventSnapshot", JSON.stringify(params.eventSnapshot));
+    if (cleanSnapshot) {
+      formData.append("eventSnapshot", JSON.stringify(cleanSnapshot));
     }
     if (params.fallbackRecipients) {
       formData.append("fallbackRecipients", JSON.stringify(params.fallbackRecipients));
@@ -713,7 +914,7 @@ export async function syndicateEventEmail(
         surveyUrl: params.surveyUrl,
         targetRoles: params.targetRoles,
         targetDepartment: params.targetDepartment,
-        eventSnapshot: params.eventSnapshot,
+        eventSnapshot: cleanSnapshot,
         fallbackRecipients: params.fallbackRecipients,
         posterUrls: params.posterUrls,
       }),
@@ -729,13 +930,12 @@ export async function syndicateEventEmail(
     // Non-JSON response
   }
 
-  // On 502 delivery failure, backend still returns the saved FAILED dispatch record + AI HTML preview
   if (payload?.dispatch) {
     return payload as SyndicateEmailResponse;
   }
 
   if (!res.ok) {
-    console.error("[CampusSync AI] Email syndication error:", {
+    console.error("[CampusSync API] Email syndication error:", {
       url: endpoint,
       status: res.status,
       error: payload?.error ?? rawText,
@@ -750,7 +950,7 @@ export async function fetchEmailTransportStatus(): Promise<EmailProviderStatus |
   const baseUrl = getAiBackendUrl();
   if (!baseUrl) return null;
   try {
-    const res = await fetch(`${baseUrl}/api/email/status`);
+    const res = await safeFetch(`${baseUrl}/api/email/status`, undefined, 8_000);
     if (!res.ok) return null;
     return (await res.json()) as EmailProviderStatus;
   } catch {
@@ -766,7 +966,7 @@ export async function fetchBackendEmailRecipients(): Promise<{
   const baseUrl = getAiBackendUrl();
   if (!baseUrl) return null;
   try {
-    const res = await fetch(`${baseUrl}/api/email/recipients`);
+    const res = await safeFetch(`${baseUrl}/api/email/recipients`, undefined, 10_000);
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -820,7 +1020,7 @@ export async function fetchBackendEmailDispatches(): Promise<{
   const baseUrl = getAiBackendUrl();
   if (!baseUrl) return null;
   try {
-    const res = await fetch(`${baseUrl}/api/email/dispatches`);
+    const res = await safeFetch(`${baseUrl}/api/email/dispatches`, undefined, 10_000);
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -829,7 +1029,7 @@ export async function fetchBackendEmailDispatches(): Promise<{
 }
 
 // ============================================================================
-// Graceful Local Cache Fallback (when optional Supabase JSONB columns don't exist)
+// Graceful Local Cache Fallback
 // ============================================================================
 
 function readCacheMap<T>(storageKey: string): Record<string, T> {
@@ -864,6 +1064,7 @@ export interface CachedPublishedSurveyMeta {
   surveyId: string;
   surveyToken: string;
   surveyUrl: string;
+  isActive?: boolean;
 }
 
 export const aiLocalCache = {
@@ -893,4 +1094,3 @@ export const aiLocalCache = {
   savePublishedSurvey: (eventId: number | string, meta: CachedPublishedSurveyMeta) =>
     writeCacheEntry(CACHE_KEYS.publishedSurvey, eventId, meta),
 };
-

@@ -1,98 +1,34 @@
-import { useState, useEffect } from "react";
-import {
-  Send,
-  Calendar,
-  Clock,
-  MapPin,
-  FileText,
-  AlertCircle,
-  RefreshCw,
-  ShieldCheck,
-  CheckCircle2,
-  Paperclip,
-  AlertTriangle,
-  X,
-  LogOut,
-  Home,
-  FilePlus2,
-  FolderKanban,
-  Megaphone,
-  BellRing,
-  Pencil,
-  ArrowLeft,
-  ExternalLink,
-  Menu,
-} from "lucide-react";
+import { useState, useEffect, useMemo, useRef } from "react";
+import type { ApexOptions } from "apexcharts";
 import { supabase } from "../../lib/supabase";
-import {
-  aiLocalCache,
-  DEFAULT_STORAGE_BUCKET,
-  deriveAuditStatus,
-  runDocumentPreScreen,
-  uploadEventDocuments,
-  type PreScreenResult,
-} from "../../lib/aiClient";
+import type { PortalUser } from "../../lib/auth";
+import type { BudgetDeclaration } from "../../lib/aiClient";
 import {
   carriedAttachmentToBlobUrl,
   carriedAttachmentToFile,
   decodeProposalDescription,
-  encodeProposalDescriptionWithAttachments,
-  fileToCarriedAttachment,
+  MAX_PROPOSAL_FILES,
+  validateProposalFile,
+  validateProposalFileList,
   type CarriedAttachmentFile,
-  type CarriedDeptHeadClearance,
 } from "../../lib/proposalAttachments";
+import {
+  BASELINE_FACILITATOR_ANNOUNCEMENTS,
+  fetchAnnouncementsDesc,
+  fetchLiveEventReports,
+  formatEventDateDisplay,
+  getEventBudgetDeclaration,
+  submitOrResubmitProposal,
+  type AnnouncementItem,
+  type EventRecord,
+  type EventReportsBundle,
+} from "../../lib/portalData";
+import { MetisShell, type MetisNavItem } from "./MetisShell";
+import { MetisApexChart } from "./MetisApexChart";
 
-export interface FacilitatorUser {
-  user_id?: number;
-  full_name: string;
-  email: string;
-  organization: string;
-}
+export type FacilitatorUser = PortalUser;
 
-interface AnnouncementItem {
-  id: number;
-  title: string;
-  content: string;
-  created_at: string;
-}
-
-const DEFAULT_SYSTEM_ANNOUNCEMENTS: AnnouncementItem[] = [
-  {
-    id: 1,
-    title: "Term 2 Clearance Submission Cutoff",
-    content:
-      "All student organization activity proposals for Term 2 must be submitted with signed Adviser APFs at least 5 business days prior to event execution.",
-    created_at: "Nov 18, 2026",
-  },
-  {
-    id: 2,
-    title: "Off-Campus & MPH1 Waiver Enforcement",
-    content:
-      "Proposals utilizing Multipurpose Hall 1 (MPH1) or off-campus venues require attached participant liability waivers for clearance review.",
-    created_at: "Nov 15, 2026",
-  },
-  {
-    id: 3,
-    title: "CampusSync Clearance Guidelines",
-    content:
-      "Ensure your Activity Proposal Form (APF) and any required waivers are signed and legible before submitting your proposal.",
-    created_at: "Nov 12, 2026",
-  },
-];
-
-function formatEventDateDisplay(dateStr?: string | null): string {
-  if (!dateStr) return "No date set";
-  const dateOnlyMatch = String(dateStr).match(/^(\d{4}-\d{2}-\d{2})/);
-  const parsed = new Date(dateOnlyMatch ? `${dateOnlyMatch[1]}T00:00:00` : dateStr);
-  if (Number.isNaN(parsed.getTime())) {
-    return dateOnlyMatch ? dateOnlyMatch[1] : String(dateStr);
-  }
-  return parsed.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
+type FacilitatorNav = "home" | "submit" | "submitted" | "reports";
 
 function normalizeDateInput(val?: string | null): string {
   if (!val) return "";
@@ -117,84 +53,128 @@ function isRevisionStatus(status?: string | null): boolean {
   return s === "needs_revision" || s === "revision";
 }
 
+function formatFileSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function StatusBadge({ status }: { status?: string }) {
+  const s = (status || "pending").toLowerCase().trim();
+  const cls =
+    s === "approved" || s === "completed"
+      ? "bg-success bg-opacity-10 text-success border border-success-subtle"
+      : s === "needs_revision" || s === "revision"
+      ? "bg-warning bg-opacity-25 text-warning-emphasis border border-warning-subtle"
+      : s === "rejected"
+      ? "bg-danger bg-opacity-10 text-danger border border-danger-subtle"
+      : "bg-primary bg-opacity-10 text-primary border border-primary-subtle";
+  const label = s === "needs_revision" || s === "revision" ? "Needs Revision" : s;
+  return <span className={`badge text-capitalize ${cls}`}>{label}</span>;
+}
+
+function getRevisionDeadlineLabel(eventDateStr?: string): string {
+  if (!eventDateStr) return "Submit ASAP";
+  const eventTime = new Date(eventDateStr).getTime();
+  if (Number.isNaN(eventTime)) return "Submit ASAP";
+  const deadline = new Date(eventTime - 48 * 60 * 60 * 1000);
+  return deadline.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
 export function FacilitatorInterface({
   onLogout,
   currentUser,
 }: {
   onLogout?: () => void;
-  currentUser?: FacilitatorUser | null;
+  currentUser?: PortalUser | null;
 }) {
-  // Always lands on Home upon logging in
-  const [activeNav, setActiveNav] = useState<"home" | "submit" | "submitted">("home");
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [activeNav, setActiveNav] = useState<FacilitatorNav>("home");
+  const [globalSearch, setGlobalSearch] = useState("");
 
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1024px)");
-    const handleViewportChange = (e: MediaQueryListEvent) => {
-      if (e.matches) {
-        setIsMobileSidebarOpen(false);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setIsMobileSidebarOpen(false);
-      }
-    };
-    mq.addEventListener("change", handleViewportChange);
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      mq.removeEventListener("change", handleViewportChange);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, []);
-
-  const handleToggleSidebar = () => {
-    if (typeof window !== "undefined" && window.innerWidth >= 1024) {
-      setIsSidebarCollapsed((prev) => !prev);
-    } else {
-      setIsMobileSidebarOpen((prev) => !prev);
-    }
-  };
-
-  const handleSelectNav = (nav: "home" | "submit" | "submitted") => {
-    setActiveNav(nav);
-    setIsMobileSidebarOpen(false);
-  };
-
-  const [events, setEvents] = useState<any[]>([]);
-  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>(DEFAULT_SYSTEM_ANNOUNCEMENTS);
+  const [events, setEvents] = useState<EventRecord[]>([]);
+  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>(
+    BASELINE_FACILITATOR_ANNOUNCEMENTS
+  );
+  const [reportsBundle, setReportsBundle] = useState<EventReportsBundle | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // Editing an existing proposal that needs revision
-  const [editingEvent, setEditingEvent] = useState<any | null>(null);
-  const [existingCarriedFiles, setExistingCarriedFiles] = useState<CarriedAttachmentFile[]>([]);
+  // Submitted proposals filter & detail selection
+  const [submittedFilter, setSubmittedFilter] = useState<
+    "all" | "pending" | "revision" | "approved" | "rejected"
+  >("all");
+  const [expandedEventId, setExpandedEventId] = useState<number | null>(null);
 
-  // Standard proposal form states
+  // Proposal form & edit-resubmit state
+  const [editingEvent, setEditingEvent] = useState<EventRecord | null>(null);
+  const [existingCarriedFiles, setExistingCarriedFiles] = useState<CarriedAttachmentFile[]>([]);
   const [title, setTitle] = useState("");
   const [organization, setOrganization] = useState(currentUser?.organization || "CS Society");
   const [date, setDate] = useState("");
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
   const [venue, setVenue] = useState("");
+  const [expectedAttendees, setExpectedAttendees] = useState("");
+  const [budgetDeclaration, setBudgetDeclaration] = useState<BudgetDeclaration>("no_budget");
+  const [hasExternalGuests, setHasExternalGuests] = useState(false);
   const [description, setDescription] = useState("");
   const [regLink, setRegLink] = useState("");
-  const [expectedAttendees, setExpectedAttendees] = useState("");
-  const [estimatedBudget, setEstimatedBudget] = useState("");
-  const [hasExternalGuests, setHasExternalGuests] = useState(false);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [formError, setFormError] = useState("");
+  const [formSuccess, setFormSuccess] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // Standard file attachment states (APF strictly required; RF, Waivers & Supporting forms conditional)
-  const [apfFile, setApfFile] = useState<File | null>(null);
-  const [requisitionFile, setRequisitionFile] = useState<File | null>(null);
-  const [waiverFile, setWaiverFile] = useState<File | null>(null);
-  const [supportingFile, setSupportingFile] = useState<File | null>(null);
+  const replaceInputRef = useRef<HTMLInputElement | null>(null);
+  const replaceIndexRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (currentUser?.organization && !editingEvent) {
       setOrganization(currentUser.organization);
     }
   }, [currentUser, editingEvent]);
+
+  const fetchAllData = async () => {
+    setLoading(true);
+    try {
+      const [eventsRes, anns, reports] = await Promise.all([
+        supabase.from("events").select("*").order("event_id", { ascending: false }),
+        fetchAnnouncementsDesc(),
+        fetchLiveEventReports({ organizationFilter: currentUser?.organization }),
+      ]);
+
+      if (!eventsRes.error && Array.isArray(eventsRes.data)) {
+        setEvents(eventsRes.data as EventRecord[]);
+      }
+      setAnnouncements(anns.length > 0 ? anns : BASELINE_FACILITATOR_ANNOUNCEMENTS);
+      setReportsBundle(reports);
+    } catch {
+      setAnnouncements(BASELINE_FACILITATOR_ANNOUNCEMENTS);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void fetchAllData();
+
+    const channel = supabase
+      .channel("facilitator-portal-sync")
+      .on("postgres_changes", { event: "*", schema: "public", table: "events" }, () => {
+        void fetchAllData();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "announcements" }, () => {
+        void fetchAllData();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [currentUser?.organization]);
 
   const resetForm = () => {
     setEditingEvent(null);
@@ -205,18 +185,16 @@ export function FacilitatorInterface({
     setStartTime("");
     setEndTime("");
     setVenue("");
+    setExpectedAttendees("");
+    setBudgetDeclaration("no_budget");
+    setHasExternalGuests(false);
     setDescription("");
     setRegLink("");
-    setExpectedAttendees("");
-    setEstimatedBudget("");
-    setHasExternalGuests(false);
-    setApfFile(null);
-    setRequisitionFile(null);
-    setWaiverFile(null);
-    setSupportingFile(null);
+    setSelectedFiles([]);
+    setFormError("");
   };
 
-  const handleStartEditProposal = (ev: any) => {
+  const handleStartEditProposal = (ev: EventRecord) => {
     const decoded = decodeProposalDescription(ev.description);
     setEditingEvent(ev);
     setExistingCarriedFiles(decoded.files);
@@ -226,792 +204,534 @@ export function FacilitatorInterface({
     setStartTime(normalizeTimeInput(ev.start_time));
     setEndTime(normalizeTimeInput(ev.end_time));
     setVenue(ev.venue || "");
+    setExpectedAttendees(ev.proposed_attendees ? String(ev.proposed_attendees) : "");
+    setBudgetDeclaration(getEventBudgetDeclaration(ev));
+    setHasExternalGuests(Boolean(ev.has_external_guests));
     setDescription(decoded.cleanDescription || "");
     setRegLink(ev.external_registration_link || ev.registration_link || "");
-    setExpectedAttendees(ev.proposed_attendees ? String(ev.proposed_attendees) : "");
-    setEstimatedBudget(ev.estimated_budget != null ? String(ev.estimated_budget) : "");
-    setHasExternalGuests(Boolean(ev.has_external_guests));
+    setFormError("");
+    setFormSuccess("");
 
-    // Rehydrate previously attached files so the facilitator can keep or replace them
     const rehydrated = decoded.files
       .map((att) => carriedAttachmentToFile(att))
       .filter((f): f is File => Boolean(f));
-    setApfFile(rehydrated[0] || null);
-    setRequisitionFile(
-      rehydrated.find((f, idx) => idx > 0 && /req|\brf\b|budget/i.test(f.name)) || null
-    );
-    const remaining = rehydrated.filter(
-      (f, idx) => idx > 0 && !/req|\brf\b|budget/i.test(f.name)
-    );
-    setWaiverFile(remaining[0] || null);
-    setSupportingFile(remaining[1] || null);
+    setSelectedFiles(rehydrated.slice(0, MAX_PROPOSAL_FILES));
     setActiveNav("submit");
   };
 
-  const fetchMyEvents = async () => {
-    setLoading(true);
-    const { data, error } = await supabase
-      .from("events")
-      .select("*")
-      .order("event_id", { ascending: false });
+  const handleAddFiles = (incomingList: FileList | null) => {
+    if (!incomingList || incomingList.length === 0) return;
+    setFormError("");
+    const incoming = Array.from(incomingList);
 
-    if (error) {
-      console.error("Error fetching events:", error.message);
-    } else if (data) {
-      setEvents(data);
-    }
-    setLoading(false);
-  };
-
-  const fetchAnnouncements = async () => {
-    const { data, error } = await supabase
-      .from("announcements")
-      .select("*")
-      .order("announcement_id", { ascending: false });
-
-    if (!error && data && data.length > 0) {
-      const mapped: AnnouncementItem[] = data.map((a: any) => ({
-        id: a.announcement_id,
-        title: a.title,
-        content: a.content,
-        created_at: a.published_at
-          ? new Date(a.published_at).toLocaleDateString("en-US", {
-              month: "short",
-              day: "numeric",
-              year: "numeric",
-            })
-          : "Recent",
-      }));
-      setAnnouncements([...mapped, ...DEFAULT_SYSTEM_ANNOUNCEMENTS]);
-    }
-  };
-
-  useEffect(() => {
-    fetchMyEvents();
-    fetchAnnouncements();
-
-    const channel = supabase
-      .channel("facilitator-events-sync")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "events" },
-        () => {
-          fetchMyEvents();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
-
-  const isSupportedDocumentFile = (file: File) =>
-    ["application/pdf", "image/png", "image/jpeg", "image/jpg"].includes(file.type) ||
-    /\.(pdf|png|jpe?g)$/i.test(file.name);
-
-  const tryUploadToStorage = async (file: File, prefix: string): Promise<string | null> => {
-    try {
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-      const storagePath = `${prefix}/${Date.now()}_${safeName}`;
-      const { error } = await supabase.storage
-        .from(DEFAULT_STORAGE_BUCKET)
-        .upload(storagePath, file, { upsert: false, contentType: file.type || undefined });
-      if (error) {
-        console.warn("Optional Supabase Storage upload skipped:", error.message);
-        return null;
+    for (const f of incoming) {
+      const check = validateProposalFile(f);
+      if (!check.valid) {
+        setFormError(check.error || "Invalid attachment file.");
+        return;
       }
-      return storagePath;
-    } catch {
-      return null;
     }
+
+    const next = [...selectedFiles, ...incoming];
+    const listCheck = validateProposalFileList(next);
+    if (!listCheck.valid) {
+      setFormError(listCheck.error || `You can attach up to ${MAX_PROPOSAL_FILES} files.`);
+      return;
+    }
+    setSelectedFiles(next);
   };
 
-  const persistAutomatedAuditResult = async (
-    eventId: number,
-    cleanDesc: string,
-    carriedFiles: CarriedAttachmentFile[],
-    auditResult: PreScreenResult | null,
-    lifecycleStatus: "COMPLETE" | "DEFECTIVE" | "FAILED",
-    baseDeptHeadClearance?: CarriedDeptHeadClearance | null
-  ) => {
-    if (auditResult) {
-      aiLocalCache.savePreScreen(eventId, auditResult);
-    }
-
-    const fc = auditResult?.formCompliance;
-    const aiNeedsDeptHead = Boolean(
-      fc &&
-        (fc.requiresDeptHeadBudgetReview ||
-          fc.requisitionFormDetected ||
-          fc.requisitionFormRequired ||
-          (fc.detectedBudgetTotal ?? 0) > 0)
-    );
-    const resolvedBudget =
-      (baseDeptHeadClearance?.estimatedBudget && baseDeptHeadClearance.estimatedBudget > 0
-        ? baseDeptHeadClearance.estimatedBudget
-        : null) ??
-      (fc?.detectedBudgetTotal && fc.detectedBudgetTotal > 0 ? fc.detectedBudgetTotal : null);
-
-    const effectiveDeptHeadClearance: CarriedDeptHeadClearance | null =
-      baseDeptHeadClearance || aiNeedsDeptHead
-        ? {
-            requiresDeptHeadReview: true,
-            status: baseDeptHeadClearance?.status ?? "pending",
-            feedback: baseDeptHeadClearance?.feedback ?? null,
-            approvedAt: baseDeptHeadClearance?.approvedAt ?? null,
-            reviewedBy: baseDeptHeadClearance?.reviewedBy ?? null,
-            estimatedBudget: resolvedBudget,
-          }
-        : null;
-
-    const updatedDescription = encodeProposalDescriptionWithAttachments(cleanDesc, {
-      files: carriedFiles,
-      preScreen: auditResult,
-      aiStatus: lifecycleStatus,
-      aiUpdatedAt: new Date().toISOString(),
-      deptHeadClearance: effectiveDeptHeadClearance,
-    });
-
-    const { error: extErr } = await supabase
-      .from("events")
-      .update({
-        description: updatedDescription,
-        ai_audit_status: lifecycleStatus,
-        ...(auditResult ? { ai_prescreen_result: auditResult } : {}),
-        ...(effectiveDeptHeadClearance?.requiresDeptHeadReview
-          ? {
-              requires_dept_head_review: true,
-              dept_head_status: effectiveDeptHeadClearance.status ?? "pending",
-              ...(resolvedBudget !== null ? { estimated_budget: resolvedBudget } : {}),
-            }
-          : {}),
-        updated_at: new Date().toISOString(),
-      })
-      .eq("event_id", eventId);
-
-    if (extErr) {
-      await supabase
-        .from("events")
-        .update({
-          description: updatedDescription,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("event_id", eventId);
-    }
+  const handleRemoveFile = (index: number) => {
+    setFormError("");
+    setSelectedFiles((prev) => prev.filter((_, idx) => idx !== index));
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleTriggerReplace = (index: number) => {
+    replaceIndexRef.current = index;
+    replaceInputRef.current?.click();
+  };
+
+  const handleReplaceFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const targetIdx = replaceIndexRef.current;
+    e.target.value = "";
+    replaceIndexRef.current = null;
+    if (!file || targetIdx === null) return;
+
+    const check = validateProposalFile(file);
+    if (!check.valid) {
+      setFormError(check.error || "Invalid replacement file.");
+      return;
+    }
+    setFormError("");
+    setSelectedFiles((prev) => prev.map((f, idx) => (idx === targetIdx ? file : f)));
+  };
+
+  const handleSubmitProposal = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError("");
+    setFormSuccess("");
+
+    if (!title.trim() || !organization.trim() || !date || !startTime || !endTime || !venue.trim()) {
+      setFormError("Please complete all required event details before submitting.");
+      return;
+    }
 
     const hasExistingDocument =
-      editingEvent && (existingCarriedFiles.length > 0 || Boolean(editingEvent.document_path));
+      Boolean(editingEvent) &&
+      (existingCarriedFiles.length > 0 || Boolean(editingEvent?.document_path));
 
-    if (!apfFile && !hasExistingDocument) {
-      alert("Missing Required Document: Please attach the Signed APF Form before submitting.");
+    if (selectedFiles.length === 0 && !hasExistingDocument) {
+      setFormError(
+        "Please attach at least your signed Activity Proposal Form (APF) before submitting."
+      );
+      return;
+    }
+
+    const listCheck = validateProposalFileList(selectedFiles);
+    if (!listCheck.valid) {
+      setFormError(listCheck.error || "Attachment validation failed.");
       return;
     }
 
     setSubmitting(true);
-
-    // 1. Upload attached files to Supabase Storage (when bucket is available)
-    const documentPath = apfFile
-      ? await tryUploadToStorage(apfFile, "apf")
-      : editingEvent?.document_path || null;
-    const requisitionPath = requisitionFile
-      ? await tryUploadToStorage(requisitionFile, "requisition")
-      : null;
-    const waiverPath = waiverFile
-      ? await tryUploadToStorage(waiverFile, "waivers")
-      : editingEvent?.waiver_path || null;
-    const supportingPath = supportingFile
-      ? await tryUploadToStorage(supportingFile, "supporting")
-      : null;
-
-    const documentPublicUrl = documentPath
-      ? supabase.storage.from(DEFAULT_STORAGE_BUCKET).getPublicUrl(documentPath).data?.publicUrl || null
-      : null;
-    const requisitionPublicUrl = requisitionPath
-      ? supabase.storage.from(DEFAULT_STORAGE_BUCKET).getPublicUrl(requisitionPath).data?.publicUrl || null
-      : null;
-    const waiverPublicUrl = waiverPath
-      ? supabase.storage.from(DEFAULT_STORAGE_BUCKET).getPublicUrl(waiverPath).data?.publicUrl || null
-      : null;
-    const supportingPublicUrl = supportingPath
-      ? supabase.storage.from(DEFAULT_STORAGE_BUCKET).getPublicUrl(supportingPath).data?.publicUrl || null
-      : null;
-
-    // 2. Package attached files so they carry over to Admin Coordinator & Department Head
-    const filesToAnalyze: File[] = [];
-    let carriedFiles: CarriedAttachmentFile[] = [];
-
-    if (apfFile && isSupportedDocumentFile(apfFile)) {
-      filesToAnalyze.push(apfFile);
-      carriedFiles.push(await fileToCarriedAttachment(apfFile, documentPublicUrl));
-    }
-    if (requisitionFile && isSupportedDocumentFile(requisitionFile)) {
-      filesToAnalyze.push(requisitionFile);
-      carriedFiles.push(await fileToCarriedAttachment(requisitionFile, requisitionPublicUrl));
-    }
-    if (waiverFile && isSupportedDocumentFile(waiverFile)) {
-      filesToAnalyze.push(waiverFile);
-      carriedFiles.push(await fileToCarriedAttachment(waiverFile, waiverPublicUrl));
-    }
-    if (supportingFile && isSupportedDocumentFile(supportingFile)) {
-      filesToAnalyze.push(supportingFile);
-      carriedFiles.push(await fileToCarriedAttachment(supportingFile, supportingPublicUrl));
-    }
-    if (carriedFiles.length === 0 && existingCarriedFiles.length > 0) {
-      carriedFiles = existingCarriedFiles;
-      existingCarriedFiles.forEach((att) => {
-        const reconstructed = carriedAttachmentToFile(att);
-        if (reconstructed) filesToAnalyze.push(reconstructed);
-      });
-    }
-
-    const parsedBudgetNum = estimatedBudget ? Number(estimatedBudget) : 0;
-    const hasPositiveBudget = Number.isFinite(parsedBudgetNum) && parsedBudgetNum > 0;
-    const hasRequisitionAttached =
-      Boolean(requisitionFile) ||
-      carriedFiles.some((f) => /req|\brf\b|requisition/i.test(f.name));
-    const existingDecoded = editingEvent
-      ? decodeProposalDescription(editingEvent.description)
-      : null;
-    const initialDeptHeadClearance: CarriedDeptHeadClearance | null =
-      hasPositiveBudget || hasRequisitionAttached
-        ? {
-            requiresDeptHeadReview: true,
-            status:
-              existingDecoded?.deptHeadClearance?.status === "approved" &&
-              existingDecoded?.deptHeadClearance?.estimatedBudget === parsedBudgetNum
-                ? "approved"
-                : "pending",
-            feedback: null,
-            approvedAt:
-              existingDecoded?.deptHeadClearance?.status === "approved" &&
-              existingDecoded?.deptHeadClearance?.estimatedBudget === parsedBudgetNum
-                ? existingDecoded.deptHeadClearance.approvedAt ?? null
-                : null,
-            reviewedBy:
-              existingDecoded?.deptHeadClearance?.status === "approved" &&
-              existingDecoded?.deptHeadClearance?.estimatedBudget === parsedBudgetNum
-                ? existingDecoded.deptHeadClearance.reviewedBy ?? null
-                : null,
-            estimatedBudget: hasPositiveBudget ? parsedBudgetNum : null,
-          }
-        : null;
-
-    const cleanDescription = description.trim();
-    const initialAiStatus = filesToAnalyze.length > 0 || carriedFiles.some((f) => f.storageUrl) ? "PROCESSING" : null;
-    const encodedDescription = encodeProposalDescriptionWithAttachments(cleanDescription, {
-      files: carriedFiles,
-      preScreen: null,
-      aiStatus: initialAiStatus,
-      aiUpdatedAt: new Date().toISOString(),
-      deptHeadClearance: initialDeptHeadClearance,
-    });
-
-    const basePayload = {
-      title: title.trim(),
-      venue: venue.trim(),
-      description: encodedDescription,
-      event_date: date,
-      start_time: startTime || null,
-      end_time: endTime || null,
-      status: "pending",
-      external_registration_link: regLink || null,
-      facilitator_id: editingEvent?.facilitator_id ?? currentUser?.user_id ?? null,
-    };
-
-    const extendedPayload: Record<string, unknown> = {
-      ...basePayload,
-      organization: organization.trim() || null,
-      proposed_attendees: expectedAttendees ? Number(expectedAttendees) : null,
-      estimated_budget: estimatedBudget ? Number(estimatedBudget) : null,
-      has_external_guests: hasExternalGuests,
-      ...(initialDeptHeadClearance?.requiresDeptHeadReview
-        ? {
-            requires_dept_head_review: true,
-            dept_head_status: initialDeptHeadClearance.status ?? "pending",
-          }
-        : {}),
-      ...(initialAiStatus ? { ai_audit_status: initialAiStatus } : {}),
-      ...(documentPath ? { document_bucket: DEFAULT_STORAGE_BUCKET, document_path: documentPath } : {}),
-      ...(waiverPath ? { waiver_path: waiverPath } : {}),
-    };
-
-    // 3. Save proposal record to Supabase immediately with PROCESSING status
-    let targetEventId: number | undefined;
-    let saveError: { message: string } | null = null;
-
-    if (editingEvent) {
-      targetEventId = editingEvent.event_id;
-      const updateExtended = {
-        ...extendedPayload,
-        admin_feedback: null,
-        ai_prescreen_result: null,
-        updated_at: new Date().toISOString(),
-      };
-      const updateBase = {
-        ...basePayload,
-        admin_feedback: null,
-        updated_at: new Date().toISOString(),
-      };
-
-      const { error: extErr } = await supabase
-        .from("events")
-        .update(updateExtended)
-        .eq("event_id", editingEvent.event_id);
-
-      if (extErr) {
-        console.warn("Extended update fell back to base schema columns:", extErr.message);
-        const { error: baseErr } = await supabase
-          .from("events")
-          .update(updateBase)
-          .eq("event_id", editingEvent.event_id);
-        saveError = baseErr;
-      }
-    } else {
-      const { data: extData, error: extError } = await supabase
-        .from("events")
-        .insert([extendedPayload])
-        .select("event_id")
-        .maybeSingle();
-
-      if (extError) {
-        console.warn("Extended insert fell back to base schema columns:", extError.message);
-        const { data: baseData, error: baseError } = await supabase
-          .from("events")
-          .insert([basePayload])
-          .select("event_id")
-          .maybeSingle();
-        targetEventId = baseData?.event_id;
-        saveError = baseError;
-      } else {
-        targetEventId = extData?.event_id;
-      }
-    }
-
-    if (saveError) {
-      alert(`Submission error: ${saveError.message}`);
-      setSubmitting(false);
-      return;
-    }
-
-    // 4. Automatically trigger backend Multimodal AI audit so the Admin Coordinator receives
-    //    the Jira-style executive summary & COMPLETE/DEFECTIVE verification report automatically
-    const documentUrls = carriedFiles
-      .filter((f) => Boolean(f.storageUrl))
-      .map((f) => ({ url: f.storageUrl as string, filename: f.name, mimeType: f.mimeType }));
-
-    if (targetEventId && (filesToAnalyze.length > 0 || documentUrls.length > 0)) {
-      const metadataForAudit = {
-        title: title.trim() || undefined,
-        organization: organization.trim() || undefined,
-        eventDate: date || undefined,
-        startTime: startTime || undefined,
-        endTime: endTime || undefined,
-        venue: venue.trim() || undefined,
-        description: cleanDescription || undefined,
-        budget: estimatedBudget.trim() || undefined,
-        expectedAttendees: expectedAttendees ? Number(expectedAttendees) : undefined,
+    try {
+      await submitOrResubmitProposal({
+        editingEventId: editingEvent?.event_id ?? null,
+        title,
+        organization,
+        eventDate: date,
+        startTime,
+        endTime,
+        venue,
+        description,
+        registrationLink: regLink,
+        expectedAttendees: expectedAttendees ? Number(expectedAttendees) : null,
+        budgetDeclaration,
         hasExternalGuests,
-      };
+        files: selectedFiles,
+        preservedCarriedFiles: selectedFiles.length === 0 ? existingCarriedFiles : undefined,
+      });
 
-      try {
-        if (filesToAnalyze.length > 0) {
-          await uploadEventDocuments(targetEventId, filesToAnalyze, null);
-        }
-        const auditResult = await runDocumentPreScreen({
-          files: filesToAnalyze,
-          documentUrls: filesToAnalyze.length === 0 ? documentUrls : [],
-          eventId: targetEventId,
-          metadata: metadataForAudit,
-        });
-        const status = deriveAuditStatus(auditResult);
-        await persistAutomatedAuditResult(
-          targetEventId,
-          cleanDescription,
-          carriedFiles,
-          auditResult,
-          status,
-          initialDeptHeadClearance
-        );
-      } catch (err) {
-        console.error("[CampusSync AI] Automated audit on submit failed; Admin view will retry automatically:", err);
-        await persistAutomatedAuditResult(
-          targetEventId,
-          cleanDescription,
-          carriedFiles,
-          null,
-          "FAILED",
-          initialDeptHeadClearance
-        );
-      }
+      const wasEditing = Boolean(editingEvent);
+      resetForm();
+      setFormSuccess(
+        wasEditing
+          ? "Revised proposal resubmitted for clearance review."
+          : "Proposal submitted for clearance review."
+      );
+      await fetchAllData();
+      setActiveNav("submitted");
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Could not submit proposal.");
+    } finally {
+      setSubmitting(false);
     }
-
-    alert(
-      editingEvent
-        ? "Revised proposal resubmitted to the Admin Coordinator for review!"
-        : "Proposal submitted successfully to CampusSync!"
-    );
-    resetForm();
-    await fetchMyEvents();
-    setActiveNav("submitted");
-    setSubmitting(false);
   };
 
-  // Proposals needing revision (for Home deadlines widget)
-  const revisionEvents = events.filter((ev) => isRevisionStatus(ev.status));
+  // Computed metrics
+  const revisionEvents = useMemo(
+    () => events.filter((ev) => isRevisionStatus(ev.status)),
+    [events]
+  );
+  const pendingCount = useMemo(
+    () => events.filter((ev) => (ev.status || "pending").toLowerCase() === "pending").length,
+    [events]
+  );
+  const approvedCount = useMemo(
+    () =>
+      events.filter((ev) => {
+        const s = (ev.status || "").toLowerCase();
+        return s === "approved" || s === "completed";
+      }).length,
+    [events]
+  );
+  const rejectedCount = useMemo(
+    () => events.filter((ev) => (ev.status || "").toLowerCase() === "rejected").length,
+    [events]
+  );
 
-  const getRevisionDeadlineLabel = (eventDateStr: string) => {
-    if (!eventDateStr) return "Submit ASAP";
-    const eventTime = new Date(eventDateStr).getTime();
-    if (Number.isNaN(eventTime)) return "Submit ASAP";
-    const deadline = new Date(eventTime - 48 * 60 * 60 * 1000);
-    return deadline.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
+  const filteredSubmitted = useMemo(() => {
+    const q = globalSearch.trim().toLowerCase();
+    return events.filter((ev) => {
+      const s = (ev.status || "pending").toLowerCase();
+      if (submittedFilter === "pending" && s !== "pending") return false;
+      if (submittedFilter === "revision" && !isRevisionStatus(s)) return false;
+      if (submittedFilter === "approved" && s !== "approved" && s !== "completed") return false;
+      if (submittedFilter === "rejected" && s !== "rejected") return false;
+      if (!q) return true;
+      return (
+        ev.title.toLowerCase().includes(q) ||
+        (ev.venue || "").toLowerCase().includes(q) ||
+        (ev.organization || "").toLowerCase().includes(q)
+      );
     });
-  };
+  }, [events, submittedFilter, globalSearch]);
 
-  const getStatusBadgeClasses = (status?: string) => {
-    const s = (status || "pending").toLowerCase().trim();
-    if (s === "approved" || s === "completed") {
-      return "bg-[#E6F3EC] text-[#1F7A4D] border-[#B6DFC8]";
-    }
-    if (s === "needs_revision" || s === "revision") {
-      return "bg-[#FFF4DC] text-[#8A5A00] border-[#E5C98B]";
-    }
-    if (s === "rejected") {
-      return "bg-[#FBEDEC] text-[#B3261E] border-[#E2B3AF]";
-    }
-    return "bg-[#EAEFFA] text-[#24408E] border-[#C5D3F3]";
-  };
+  // ApexCharts configurations (100% live DB data)
+  const homeStatusChartOptions: ApexOptions = useMemo(
+    () => ({
+      chart: { type: "bar" },
+      series: [
+        {
+          name: "Proposals",
+          data: [pendingCount, approvedCount, revisionEvents.length, rejectedCount],
+        },
+      ],
+      xaxis: {
+        categories: ["Pending", "Approved", "Needs Revision", "Rejected"],
+      },
+      colors: ["#2563eb"],
+      plotOptions: {
+        bar: {
+          borderRadius: 6,
+          columnWidth: "46%",
+          distributed: true,
+        },
+      },
+      legend: { show: false },
+      dataLabels: { enabled: true },
+      grid: { borderColor: "#e4e4e7", strokeDashArray: 4 },
+      yaxis: { forceNiceScale: true, labels: { formatter: (v) => String(Math.round(v)) } },
+    }),
+    [pendingCount, approvedCount, revisionEvents.length, rejectedCount]
+  );
 
-  const compactSidebar = isSidebarCollapsed && !isMobileSidebarOpen;
+  const orgTurnoutChartOptions: ApexOptions = useMemo(() => {
+    const rows = (reportsBundle?.rows || []).slice(0, 8);
+    return {
+      chart: { type: "bar" },
+      series: [
+        { name: "Target Attendees", data: rows.map((r) => r.targetAttendees) },
+        { name: "Survey Responses", data: rows.map((r) => r.responsesCount) },
+      ],
+      xaxis: {
+        categories: rows.map((r) =>
+          r.title.length > 18 ? `${r.title.slice(0, 18)}…` : r.title
+        ),
+      },
+      colors: ["#94a3b8", "#2563eb"],
+      plotOptions: { bar: { borderRadius: 4, columnWidth: "55%" } },
+      dataLabels: { enabled: false },
+      grid: { borderColor: "#e4e4e7", strokeDashArray: 4 },
+      legend: { position: "top", horizontalAlign: "right" },
+    };
+  }, [reportsBundle]);
+
+  const navItems: MetisNavItem[] = [
+    {
+      id: "home",
+      label: "Home",
+      icon: "bi-speedometer2",
+      section: "Workspace",
+      badge: revisionEvents.length || undefined,
+      badgeVariant: "warning",
+    },
+    {
+      id: "submit",
+      label: editingEvent ? "Edit & Resubmit" : "Submit Proposal",
+      icon: "bi-file-earmark-plus",
+    },
+    {
+      id: "submitted",
+      label: "Submitted Proposals",
+      icon: "bi-folder2-open",
+      badge: events.length || undefined,
+      badgeVariant: "secondary",
+    },
+    {
+      id: "reports",
+      label: "Event Reports",
+      icon: "bi-bar-chart-line",
+      section: "Reporting",
+    },
+  ];
+
+  const pageMeta: Record<FacilitatorNav, { title: string; subtitle: string }> = {
+    home: {
+      title: `Welcome back, ${currentUser?.full_name || "Facilitator"}`,
+      subtitle: `${currentUser?.organization || "Student Organization"} · Clearance status, revisions & institutional announcements`,
+    },
+    submit: {
+      title: editingEvent
+        ? `Edit & Resubmit Proposal (#${editingEvent.event_id})`
+        : "Submit Event Proposal",
+      subtitle: "Complete event details and attach signed clearance documents (PDF, PNG, or JPEG ≤ 15 MB)",
+    },
+    submitted: {
+      title: "Submitted Proposals",
+      subtitle: "Track clearance status, reviewer feedback, and RA 8792 signed endorsement receipts",
+    },
+    reports: {
+      title: "Organization Event Reports",
+      subtitle: `Read-only turnout and attendee feedback summaries for ${currentUser?.organization || "your organization"}`,
+    },
+  };
 
   return (
-    <div className="h-full w-full flex overflow-hidden bg-[#F2F4F7] text-[#18212F] font-sans relative">
-      {/* Mobile / Narrow-Window Drawer Backdrop */}
-      {isMobileSidebarOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-[#18212F]/50 lg:hidden"
-          onClick={() => setIsMobileSidebarOpen(false)}
-          aria-hidden="true"
-        />
-      )}
-
-      {/* ── INSTITUTIONAL BLUE RAMS-STYLE RESPONSIVE SIDEBAR NAVIGATION ── */}
-      <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 ${
-          isSidebarCollapsed ? "lg:w-20" : "lg:w-64"
-        } bg-[#1C2D63] border-r border-[#162452] text-white flex flex-col justify-between shrink-0 select-none transition-all duration-200 lg:static lg:translate-x-0 ${
-          isMobileSidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
-        }`}
-      >
-        <div className="flex flex-col min-h-0 flex-1">
-          {/* Institutional Brand Header + Collapse/Close Toggle */}
-          <div className="p-4 border-b border-white/10 bg-[#162452] flex items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="size-9 rounded-none bg-[#24408E] border border-[#F2B84B]/50 flex items-center justify-center font-black text-[#F2B84B] text-lg shrink-0">
-                C
-              </div>
-              {!compactSidebar && (
-                <div className="min-w-0 text-left">
-                  <div className="font-bold text-sm tracking-tight text-white truncate">CampusSync</div>
-                  <div className="text-[10px] font-mono text-[#B8C3E3] tracking-wider uppercase truncate">
-                    BACX TO BACX
-                  </div>
-                </div>
-              )}
-            </div>
-
+    <MetisShell
+      portalLabel="Facilitator Portal"
+      portalBadge="Facilitator"
+      navItems={navItems}
+      activeNavId={activeNav}
+      onSelectNav={(id) => setActiveNav(id as FacilitatorNav)}
+      userName={currentUser?.full_name || "Activity Facilitator"}
+      userEmail={currentUser?.email || ""}
+      userRoleLabel={currentUser?.organization || "Activity Facilitator"}
+      onLogout={() => onLogout?.()}
+      searchValue={activeNav === "submitted" ? globalSearch : undefined}
+      onSearchChange={activeNav === "submitted" ? setGlobalSearch : undefined}
+      searchPlaceholder="Search submitted proposals..."
+      pageTitle={pageMeta[activeNav].title}
+      pageSubtitle={pageMeta[activeNav].subtitle}
+      breadcrumbs={
+        activeNav === "home"
+          ? [{ label: "Facilitator Portal" }, { label: "Home" }]
+          : [
+              { label: "Home", onClick: () => setActiveNav("home") },
+              { label: pageMeta[activeNav].title },
+            ]
+      }
+      pageActions={
+        <div className="d-flex gap-2">
+          {activeNav !== "submit" && (
             <button
               type="button"
-              onClick={() => setIsMobileSidebarOpen(false)}
-              aria-label="Close navigation menu"
-              className="lg:hidden p-1.5 rounded-none text-[#B8C3E3] hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0"
-            >
-              <X className="size-4" />
-            </button>
-          </div>
-
-          {/* Categorized Navigation Menu */}
-          <nav className="py-4 px-2 space-y-5 overflow-y-auto flex-1">
-            <div>
-              {!compactSidebar && (
-                <div className="px-3 mb-1.5 text-[10px] font-semibold tracking-wider text-[#B8C3E3] uppercase">
-                  OVERVIEW
-                </div>
-              )}
-              <button
-                type="button"
-                title="Home"
-                onClick={() => handleSelectNav("home")}
-                className={`w-full px-3 py-2.5 rounded-none text-xs flex items-center ${
-                  compactSidebar ? "justify-center relative" : "justify-between"
-                } transition-colors cursor-pointer ${
-                  activeNav === "home"
-                    ? "bg-white/15 text-white font-semibold shadow-[inset_3px_0_0_#F2B84B]"
-                    : "text-[#D5DCF0] hover:bg-white/10 hover:text-white"
-                }`}
-              >
-                <span className="flex items-center gap-3">
-                  <Home className="size-4 text-[#F2B84B] shrink-0" />
-                  {!compactSidebar && <span>Home</span>}
-                </span>
-                {revisionEvents.length > 0 && (
-                  <span
-                    className={`${
-                      compactSidebar ? "absolute top-1.5 right-2 px-1 text-[9px]" : "px-1.5 py-0.5 text-[10px]"
-                    } rounded-none font-bold bg-[#F2B84B] text-[#1C2D63]`}
-                  >
-                    {revisionEvents.length}
-                  </span>
-                )}
-              </button>
-            </div>
-
-            <div>
-              {!compactSidebar && (
-                <div className="px-3 mb-1.5 text-[10px] font-semibold tracking-wider text-[#B8C3E3] uppercase">
-                  PROPOSAL WORKSPACE
-                </div>
-              )}
-              <button
-                type="button"
-                title={editingEvent ? "Edit Revision Proposal" : "Submit Proposal"}
-                onClick={() => handleSelectNav("submit")}
-                className={`w-full px-3 py-2.5 rounded-none text-xs flex items-center ${
-                  compactSidebar ? "justify-center" : "gap-3"
-                } transition-colors cursor-pointer ${
-                  activeNav === "submit"
-                    ? "bg-white/15 text-white font-semibold shadow-[inset_3px_0_0_#F2B84B]"
-                    : "text-[#D5DCF0] hover:bg-white/10 hover:text-white"
-                }`}
-              >
-                <FilePlus2 className="size-4 text-[#F2B84B] shrink-0" />
-                {!compactSidebar && (
-                  <span>{editingEvent ? "Edit & Resubmit" : "Submit Proposal"}</span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                title="Your Submitted Proposals"
-                onClick={() => handleSelectNav("submitted")}
-                className={`w-full px-3 py-2.5 mt-0.5 rounded-none text-xs flex items-center ${
-                  compactSidebar ? "justify-center relative" : "justify-between"
-                } transition-colors cursor-pointer ${
-                  activeNav === "submitted"
-                    ? "bg-white/15 text-white font-semibold shadow-[inset_3px_0_0_#F2B84B]"
-                    : "text-[#D5DCF0] hover:bg-white/10 hover:text-white"
-                }`}
-              >
-                <span className="flex items-center gap-3">
-                  <FolderKanban className="size-4 text-[#F2B84B] shrink-0" />
-                  {!compactSidebar && <span>Your Submitted Proposals</span>}
-                </span>
-                {events.length > 0 && !compactSidebar && (
-                  <span className="px-1.5 py-0.5 rounded-none text-[10px] font-semibold bg-white/15 text-white">
-                    {events.length}
-                  </span>
-                )}
-              </button>
-            </div>
-          </nav>
-        </div>
-
-        {/* Bottom Profile & Logout */}
-        <div className="p-4 border-t border-white/10 bg-[#162452] space-y-3 shrink-0">
-          {!compactSidebar && (
-            <div className="text-left">
-              <div className="text-[10px] font-mono text-[#7CE3B0] uppercase">● Activity Facilitator</div>
-              <div className="text-xs font-semibold text-white truncate">
-                {currentUser?.full_name || "Student Facilitator"}
-              </div>
-              <div className="text-[10px] text-[#B8C3E3] truncate">
-                {currentUser?.email || "agvilla@student.apc.edu.ph"}
-              </div>
-            </div>
-          )}
-          {onLogout && (
-            <button
-              onClick={onLogout}
-              title="Exit to Login"
-              className="w-full py-2 px-3 rounded-none bg-white/10 hover:bg-white/20 text-white transition-colors flex items-center justify-center gap-1.5 text-xs font-medium cursor-pointer border border-white/20"
-            >
-              <LogOut className="size-3.5 shrink-0" />
-              {!compactSidebar && <span>Exit to Login</span>}
-            </button>
-          )}
-        </div>
-      </aside>
-
-      {/* ── MAIN WORKSPACE CONTAINER (WHITE & BLUE) ── */}
-      <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
-        {/* Crisp White RAMS-Style Top Bar */}
-        <header className="px-3 sm:px-6 md:px-8 py-3 border-b-2 border-b-[#F2B84B] bg-white flex items-center justify-between gap-3 shrink-0 z-30">
-          <div className="flex items-center gap-2.5 min-w-0 text-left">
-            <button
-              type="button"
-              onClick={handleToggleSidebar}
-              aria-label="Toggle navigation sidebar"
-              title="Toggle navigation menu"
-              className="p-1.5 rounded-none text-[#18212F] hover:bg-[#F2F4F7] hover:text-[#24408E] border border-transparent hover:border-[#DDE2EA] transition cursor-pointer shrink-0"
-            >
-              <Menu className="size-5" />
-            </button>
-            <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-bold tracking-tight text-[#18212F] truncate">
-                CampusSync Event Proposal Portal
-              </h1>
-              <p className="hidden sm:block text-xs text-[#5B6678] truncate">
-                Submit event proposals, revise flagged items, and track clearance approvals in real-time.
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
               onClick={() => {
-                fetchMyEvents();
-                fetchAnnouncements();
+                resetForm();
+                setActiveNav("submit");
               }}
-              aria-label="Refresh proposals"
-              className="px-2.5 sm:px-3 py-1.5 rounded-none border border-[#C9D0DB] bg-white hover:bg-[#F2F4F7] text-[#18212F] transition-colors flex items-center gap-1.5 text-xs font-medium cursor-pointer"
+              className="btn btn-primary"
             >
-              <RefreshCw className={`size-3.5 text-[#24408E] ${loading ? "animate-spin" : ""}`} />
-              <span className="hidden sm:inline">Refresh</span>
+              <i className="bi bi-plus-lg me-1" aria-hidden="true" />
+              <span className="d-none d-sm-inline">Submit Proposal</span>
             </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void fetchAllData()}
+            className="btn btn-outline-secondary"
+            aria-label="Refresh workspace"
+            title="Refresh data"
+          >
+            <i
+              className={`bi bi-arrow-clockwise ${loading ? "icon-spin" : ""}`}
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+      }
+    >
+      {/* ── TAB 1: HOME (METIS DASHBOARD + REVISIONS + UC-06 ANNOUNCEMENTS) ── */}
+      {activeNav === "home" && (
+        <div className="d-flex flex-column gap-4">
+          {/* Metis 4-Column KPI Row */}
+          <div className="row g-3 g-lg-4">
+            <div className="col-sm-6 col-xl-3">
+              <div className="card stats-card">
+                <div className="card-body">
+                  <div className="d-flex align-items-center">
+                    <div className="stats-icon bg-primary bg-opacity-10 text-primary flex-shrink-0">
+                      <i className="bi bi-folder2-open" aria-hidden="true" />
+                    </div>
+                    <div className="ms-3">
+                      <p className="h6 mb-0 text-muted">Total Proposals</p>
+                      <div className="h3 mb-0 tabular-nums">{events.length}</div>
+                      <small className="text-muted">All submissions</small>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="col-sm-6 col-xl-3">
+              <div className="card stats-card">
+                <div className="card-body">
+                  <div className="d-flex align-items-center">
+                    <div className="stats-icon bg-success bg-opacity-10 text-success flex-shrink-0">
+                      <i className="bi bi-shield-check" aria-hidden="true" />
+                    </div>
+                    <div className="ms-3">
+                      <p className="h6 mb-0 text-muted">Approved</p>
+                      <div className="h3 mb-0 tabular-nums">{approvedCount}</div>
+                      <small className="text-success-emphasis">RA 8792 endorsed</small>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="col-sm-6 col-xl-3">
+              <div className="card stats-card">
+                <div className="card-body">
+                  <div className="d-flex align-items-center">
+                    <div className="stats-icon bg-info bg-opacity-10 text-info flex-shrink-0">
+                      <i className="bi bi-hourglass-split" aria-hidden="true" />
+                    </div>
+                    <div className="ms-3">
+                      <p className="h6 mb-0 text-muted">Pending Review</p>
+                      <div className="h3 mb-0 tabular-nums">{pendingCount}</div>
+                      <small className="text-muted">In clearance queue</small>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="col-sm-6 col-xl-3">
+              <div className="card stats-card">
+                <div className="card-body">
+                  <div className="d-flex align-items-center">
+                    <div className="stats-icon bg-warning bg-opacity-10 text-warning flex-shrink-0">
+                      <i className="bi bi-exclamation-triangle" aria-hidden="true" />
+                    </div>
+                    <div className="ms-3">
+                      <p className="h6 mb-0 text-muted">Needs Revision</p>
+                      <div className="h3 mb-0 tabular-nums">{revisionEvents.length}</div>
+                      <small className="text-warning-emphasis">Action required</small>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
-        </header>
 
-        {/* ── TAB 1: HOME (ANNOUNCEMENTS, REVISION DEADLINES & SYSTEM NOTICES) ── */}
-        {activeNav === "home" && (
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 space-y-6">
-            <div className="rounded-none bg-[#EAEFFA] border border-[#C5D3F3] px-4 py-3 text-xs text-[#24408E] flex flex-wrap items-center justify-between gap-2">
-              <span>
-                Welcome back, <b>{currentUser?.full_name || "Facilitator"}</b>! Stay updated on SAO clearance deadlines and revision requests below.
-              </span>
-              <span className="font-mono text-[10px] font-semibold uppercase">AY 2026–2027</span>
+          {/* Metis 8/4 Overview Row: ApexCharts Status Breakdown + Institutional Announcements */}
+          <div className="row g-4">
+            <div className="col-lg-8">
+              <div className="card h-100">
+                <div className="card-header d-flex justify-content-between align-items-center">
+                  <h2 className="h5 card-title mb-0">Proposal Clearance Pipeline</h2>
+                  <button
+                    type="button"
+                    onClick={() => setActiveNav("submitted")}
+                    className="btn btn-sm btn-outline-primary"
+                  >
+                    View All Proposals
+                  </button>
+                </div>
+                <div className="card-body">
+                  {events.length === 0 ? (
+                    <div className="py-5 text-center text-muted small">
+                      <i className="bi bi-bar-chart fs-2 d-block mb-2 opacity-50" />
+                      Submit your first event proposal to populate your clearance pipeline.
+                    </div>
+                  ) : (
+                    <MetisApexChart options={homeStatusChartOptions} height={280} />
+                  )}
+                </div>
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              {/* Left 6 Columns: Deadlines for Requested Changes from Admins */}
-              <div className="lg:col-span-6 rounded-none bg-white border border-[#DDE2EA] p-6 space-y-4 h-fit text-left shadow-xs">
-                <div className="flex items-center justify-between border-b border-[#DDE2EA] pb-3">
-                  <h2 className="text-xs font-bold tracking-wider text-[#8A5A00] uppercase flex items-center gap-2">
-                    <BellRing className="size-4" /> Action Required: Revision Deadlines
-                  </h2>
-                  <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-none bg-[#FFF4DC] text-[#8A5A00] border border-[#E5C98B]">
-                    {revisionEvents.length} Pending Action
-                  </span>
+            <div className="col-lg-4">
+              <div className="card card-fill-row h-100">
+                <div className="card-header d-flex justify-content-between align-items-center">
+                  <h2 className="h5 card-title mb-0">Institutional Announcements</h2>
+                  <span className="badge bg-light text-secondary border">Newest</span>
                 </div>
-
-                {revisionEvents.length === 0 ? (
-                  <div className="p-6 rounded-none bg-[#F7F8FA] border border-[#DDE2EA] text-center space-y-1">
-                    <CheckCircle2 className="size-6 text-[#1F7A4D] mx-auto mb-1" />
-                    <p className="text-xs font-semibold text-[#18212F]">No Requested Revisions</p>
-                    <p className="text-[11px] text-[#5B6678]">
-                      All your submitted proposals are currently in good standing.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {revisionEvents.map((ev) => (
-                      <div
-                        key={ev.event_id}
-                        className="p-4 rounded-none bg-[#FFFDF7] border border-[#E5C98B] space-y-2.5"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <h3 className="text-sm font-bold text-[#18212F]">{ev.title}</h3>
-                            <p className="text-[11px] text-[#5B6678]">
-                              Event Date: {formatEventDateDisplay(ev.event_date)} • Venue: {ev.venue}
-                            </p>
-                          </div>
-                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-none bg-[#FBEDEC] text-[#B3261E] border border-[#E2B3AF] shrink-0">
-                            Due: {getRevisionDeadlineLabel(ev.event_date)}
-                          </span>
+                <div className="card-body">
+                  <div className="activity-feed">
+                    {announcements.map((ann) => (
+                      <div className="activity-item" key={ann.id}>
+                        <div className="activity-icon">
+                          <i className="bi bi-megaphone" aria-hidden="true" />
                         </div>
-
-                        <div className="p-2.5 rounded-none bg-[#FFF4DC] border border-[#E5C98B] text-xs text-[#6B4600] whitespace-pre-line">
-                          <span className="font-bold text-[#8A5A00] block text-[10px] uppercase mb-0.5">
-                            Admin Coordinator Remarks:
-                          </span>
-                          {ev.admin_feedback || "Please review and update your attached compliance forms."}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => handleStartEditProposal(ev)}
-                            className="px-3 py-1.5 rounded-none bg-[#24408E] hover:bg-[#1B3270] text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
-                          >
-                            <Pencil className="size-3.5" />
-                            Edit & Resubmit Proposal
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setActiveNav("submitted")}
-                            className="text-xs font-medium text-[#24408E] hover:underline cursor-pointer px-2 py-1"
-                          >
-                            View in Submitted Proposals →
-                          </button>
+                        <div className="activity-content">
+                          <p className="mb-1 fw-medium">{ann.title}</p>
+                          <p className="mb-1 small text-muted">{ann.content}</p>
+                          <small className="text-muted">{ann.created_at}</small>
                         </div>
                       </div>
                     ))}
                   </div>
-                )}
-              </div>
-
-              {/* Right 6 Columns: Admin & System Announcements */}
-              <div className="lg:col-span-6 rounded-none bg-white border border-[#DDE2EA] p-6 space-y-4 h-fit text-left shadow-xs">
-                <div className="flex items-center justify-between border-b border-[#DDE2EA] pb-3">
-                  <h2 className="text-xs font-bold tracking-wider text-[#24408E] uppercase flex items-center gap-2">
-                    <Megaphone className="size-4" /> Facilitator & System Announcements
-                  </h2>
-                  <span className="text-[10px] font-mono text-[#5B6678]">SAO & System</span>
-                </div>
-
-                <div className="space-y-3">
-                  {announcements.map((ann) => (
-                    <div
-                      key={ann.id}
-                      className="p-4 rounded-none bg-[#F7F8FA] border border-[#DDE2EA] space-y-1.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-sm font-bold text-[#18212F]">{ann.title}</h3>
-                        <span className="text-[10px] font-mono font-medium text-[#24408E] shrink-0">
-                          {ann.created_at}
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#4B5563] leading-relaxed">{ann.content}</p>
-                    </div>
-                  ))}
                 </div>
               </div>
             </div>
           </div>
-        )}
 
-        {/* ── TAB 2: CLEAN PROPOSAL SUBMISSION / EDIT FORM (NO AI UI) ── */}
-        {activeNav === "submit" && (
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8">
-            <div className="max-w-3xl mx-auto rounded-none bg-white border border-[#DDE2EA] p-4 sm:p-6 shadow-xs h-fit space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DDE2EA] pb-3">
-                <h2 className="text-xs font-bold tracking-wider text-[#24408E] uppercase flex items-center gap-2">
-                  {editingEvent ? (
-                    <>
-                      <Pencil className="size-4" /> Edit & Resubmit Proposal (#{editingEvent.event_id})
-                    </>
-                  ) : (
-                    <>
-                      <FileText className="size-4" /> Submit Event Proposal
-                    </>
-                  )}
+          {/* Action Required: Revision Deadlines */}
+          <div className="card">
+            <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <h2 className="h5 card-title mb-0">
+                <i className="bi bi-bell me-2 text-warning" aria-hidden="true" />
+                Action Required: Revision Deadlines
+              </h2>
+              <span className="badge bg-warning bg-opacity-25 text-warning-emphasis border border-warning-subtle">
+                {revisionEvents.length} Pending Action
+              </span>
+            </div>
+            <div className="card-body">
+              {revisionEvents.length === 0 ? (
+                <div className="py-4 text-center">
+                  <i className="bi bi-check-circle text-success fs-3 d-block mb-2" />
+                  <div className="fw-medium">No requested revisions</div>
+                  <p className="text-muted small mb-0">
+                    All submitted proposals are currently in good standing.
+                  </p>
+                </div>
+              ) : (
+                <div className="row g-3">
+                  {revisionEvents.map((ev) => (
+                    <div className="col-md-6" key={ev.event_id}>
+                      <div className="border border-warning-subtle rounded p-3 bg-warning bg-opacity-10 h-100 d-flex flex-column justify-content-between gap-3">
+                        <div>
+                          <div className="d-flex justify-content-between align-items-start gap-2 mb-2">
+                            <div>
+                              <h3 className="h6 mb-0 fw-semibold">{ev.title}</h3>
+                              <small className="text-muted">
+                                {formatEventDateDisplay(ev.event_date)} &middot; {ev.venue}
+                              </small>
+                            </div>
+                            <span className="badge bg-danger flex-shrink-0">
+                              Due {getRevisionDeadlineLabel(ev.event_date)}
+                            </span>
+                          </div>
+                          <div className="bg-white border rounded p-2 px-3 small text-body">
+                            <div className="fw-semibold text-warning-emphasis mb-1">
+                              Reviewer Remarks
+                            </div>
+                            <div style={{ whiteSpace: "pre-line" }}>
+                              {ev.admin_feedback ||
+                                "Please review and update your proposal details or attached documents."}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="d-flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleStartEditProposal(ev)}
+                            className="btn btn-primary btn-sm"
+                          >
+                            <i className="bi bi-pencil-square me-1" aria-hidden="true" />
+                            Edit &amp; Resubmit Proposal
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setActiveNav("submitted")}
+                            className="btn btn-outline-secondary btn-sm"
+                          >
+                            View in Submitted
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── TAB 2: SUBMIT / EDIT & RESUBMIT PROPOSAL (METIS FORMS.HTML 8/4 LAYOUT) ── */}
+      {activeNav === "submit" && (
+        <div className="row g-4">
+          <div className="col-lg-8">
+            <form onSubmit={handleSubmitProposal} noValidate className="card">
+              <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h2 className="h5 card-title mb-0">
+                  <i className="bi bi-file-earmark-text me-2 text-primary" aria-hidden="true" />
+                  {editingEvent
+                    ? `Revise Event Proposal #${editingEvent.event_id}`
+                    : "Event Proposal Details"}
                 </h2>
                 {editingEvent && (
                   <button
@@ -1020,494 +740,787 @@ export function FacilitatorInterface({
                       resetForm();
                       setActiveNav("submitted");
                     }}
-                    className="px-2.5 py-1 rounded-none border border-[#C9D0DB] bg-white hover:bg-[#F2F4F7] text-xs font-medium text-[#18212F] flex items-center gap-1.5 cursor-pointer"
+                    className="btn btn-sm btn-outline-secondary"
                   >
-                    <ArrowLeft className="size-3.5" /> Cancel Edit
+                    <i className="bi bi-arrow-left me-1" /> Cancel Edit
                   </button>
                 )}
               </div>
 
-              {/* Admin Coordinator Revision Banner when editing a Needs Revision proposal */}
-              {editingEvent && (
-                <div className="p-4 rounded-none bg-[#FFF4DC] border border-[#E5C98B] text-left space-y-1">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#8A5A00]">
-                    <AlertTriangle className="size-4 shrink-0" />
-                    Coordinator Revision Request — Update the details/documents below and resubmit
-                  </div>
-                  <p className="text-xs text-[#6B4600] leading-relaxed whitespace-pre-line">
-                    {editingEvent.admin_feedback ||
-                      "Please update the proposal information or attach corrected compliance documents."}
-                  </p>
-                </div>
-              )}
-
-              <form onSubmit={handleSubmit} className="space-y-3.5 text-left">
-                <div>
-                  <label className="text-xs font-semibold text-[#18212F] block mb-1">Event Title *</label>
-                  <input
-                    required
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="e.g., Annual Tech Hackathon"
-                    className="w-full p-2.5 rounded-none bg-white border border-[#C9D0DB] text-xs text-[#18212F] placeholder:text-[#6B778A] focus:border-[#24408E] focus:ring-2 focus:ring-[#24408E]/20 outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-semibold text-[#18212F] block mb-1">
-                    Organization *
-                  </label>
-                  <input
-                    required
-                    value={organization}
-                    onChange={(e) => setOrganization(e.target.value)}
-                    placeholder="e.g., Computer Science Society"
-                    className="w-full p-2.5 rounded-none bg-white border border-[#C9D0DB] text-xs text-[#18212F] placeholder:text-[#6B778A] focus:border-[#24408E] focus:ring-2 focus:ring-[#24408E]/20 outline-none"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="text-xs font-semibold text-[#18212F] block mb-1">Date *</label>
+              <div className="card-body">
+                <div className="row g-3">
+                  <div className="col-md-6">
+                    <label htmlFor="prop-title" className="form-label">
+                      Event Title <span className="text-danger">*</span>
+                    </label>
                     <input
+                      id="prop-title"
+                      required
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="e.g., Annual Tech Hackathon"
+                      className="form-control"
+                    />
+                  </div>
+                  <div className="col-md-6">
+                    <label htmlFor="prop-org" className="form-label">
+                      Organization <span className="text-danger">*</span>
+                    </label>
+                    <input
+                      id="prop-org"
+                      required
+                      value={organization}
+                      onChange={(e) => setOrganization(e.target.value)}
+                      placeholder="e.g., Computer Science Society"
+                      className="form-control"
+                    />
+                  </div>
+
+                  <div className="col-md-4">
+                    <label htmlFor="prop-date" className="form-label">
+                      Event Date <span className="text-danger">*</span>
+                    </label>
+                    <input
+                      id="prop-date"
                       type="date"
                       required
                       value={date}
                       onChange={(e) => setDate(e.target.value)}
-                      className="w-full p-2 rounded-none bg-white border border-[#C9D0DB] text-xs text-[#18212F] focus:border-[#24408E] focus:ring-2 focus:ring-[#24408E]/20 outline-none"
+                      className="form-control"
                     />
                   </div>
-                  <div>
-                    <label className="text-xs font-semibold text-[#18212F] block mb-1">Start *</label>
+                  <div className="col-md-4">
+                    <label htmlFor="prop-start" className="form-label">
+                      Start Time <span className="text-danger">*</span>
+                    </label>
                     <input
+                      id="prop-start"
                       type="time"
                       required
                       value={startTime}
                       onChange={(e) => setStartTime(e.target.value)}
-                      className="w-full p-2 rounded-none bg-white border border-[#C9D0DB] text-xs text-[#18212F] focus:border-[#24408E] focus:ring-2 focus:ring-[#24408E]/20 outline-none"
+                      className="form-control"
                     />
                   </div>
-                  <div>
-                    <label className="text-xs font-semibold text-[#18212F] block mb-1">End *</label>
+                  <div className="col-md-4">
+                    <label htmlFor="prop-end" className="form-label">
+                      End Time <span className="text-danger">*</span>
+                    </label>
                     <input
+                      id="prop-end"
                       type="time"
                       required
                       value={endTime}
                       onChange={(e) => setEndTime(e.target.value)}
-                      className="w-full p-2 rounded-none bg-white border border-[#C9D0DB] text-xs text-[#18212F] focus:border-[#24408E] focus:ring-2 focus:ring-[#24408E]/20 outline-none"
+                      className="form-control"
                     />
                   </div>
-                </div>
 
-                <div>
-                  <label className="text-xs font-semibold text-[#18212F] block mb-1">Venue *</label>
-                  <input
-                    required
-                    value={venue}
-                    onChange={(e) => setVenue(e.target.value)}
-                    placeholder="e.g., Multipurpose Hall 1"
-                    className="w-full p-2.5 rounded-none bg-white border border-[#C9D0DB] text-xs text-[#18212F] placeholder:text-[#6B778A] focus:border-[#24408E] focus:ring-2 focus:ring-[#24408E]/20 outline-none"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="text-xs font-semibold text-[#18212F] block mb-1">
+                  <div className="col-md-6">
+                    <label htmlFor="prop-venue" className="form-label">
+                      Venue <span className="text-danger">*</span>
+                    </label>
+                    <input
+                      id="prop-venue"
+                      required
+                      value={venue}
+                      onChange={(e) => setVenue(e.target.value)}
+                      placeholder="e.g., Multipurpose Hall 1"
+                      className="form-control"
+                    />
+                  </div>
+                  <div className="col-md-6">
+                    <label htmlFor="prop-attendees" className="form-label">
                       Expected Attendees
                     </label>
                     <input
+                      id="prop-attendees"
                       type="number"
                       min={1}
                       value={expectedAttendees}
                       onChange={(e) => setExpectedAttendees(e.target.value)}
                       placeholder="e.g., 150"
-                      className="w-full p-2 rounded-none bg-white border border-[#C9D0DB] text-xs text-[#18212F] placeholder:text-[#6B778A] focus:border-[#24408E] focus:ring-2 focus:ring-[#24408E]/20 outline-none"
+                      className="form-control"
                     />
                   </div>
-                  <div>
-                    <label className="text-xs font-semibold text-[#18212F] block mb-1">
-                      Estimated Budget (PHP)
+
+                  {/* Routing Metadata Only: With-Budget / No-Budget + External Guests */}
+                  <div className="col-md-6">
+                    <label htmlFor="prop-budget-type" className="form-label">
+                      Proposal Routing Classification
                     </label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={estimatedBudget}
-                      onChange={(e) => setEstimatedBudget(e.target.value)}
-                      placeholder="e.g., 15000"
-                      className="w-full p-2 rounded-none bg-white border border-[#C9D0DB] text-xs text-[#18212F] placeholder:text-[#6B778A] focus:border-[#24408E] focus:ring-2 focus:ring-[#24408E]/20 outline-none"
-                    />
+                    <select
+                      id="prop-budget-type"
+                      value={budgetDeclaration}
+                      onChange={(e) => setBudgetDeclaration(e.target.value as BudgetDeclaration)}
+                      className="form-select"
+                    >
+                      <option value="no_budget">No-Budget Activity</option>
+                      <option value="with_budget">With-Budget Activity</option>
+                    </select>
+                    <div className="form-text">Used for clearance routing classification only.</div>
                   </div>
-                  <div className="flex items-end">
-                    <label className="w-full p-2 rounded-none bg-[#F7F8FA] border border-[#C9D0DB] text-xs text-[#18212F] flex items-center gap-2 cursor-pointer select-none">
+                  <div className="col-md-6 d-flex align-items-center pt-md-3">
+                    <label
+                      htmlFor="prop-ext-guests"
+                      className="border rounded p-3 w-100 bg-light d-flex align-items-center gap-2 mb-0"
+                      style={{ cursor: "pointer" }}
+                    >
                       <input
+                        id="prop-ext-guests"
                         type="checkbox"
                         checked={hasExternalGuests}
                         onChange={(e) => setHasExternalGuests(e.target.checked)}
-                        className="accent-[#24408E] cursor-pointer rounded-none"
+                        className="form-check-input m-0 flex-shrink-0"
                       />
-                      <span>External Guests / Speakers</span>
+                      <span className="small fw-medium">
+                        Includes External Guests or Speakers
+                      </span>
                     </label>
                   </div>
-                </div>
 
-                <div>
-                  <label className="text-xs font-semibold text-[#18212F] block mb-1">Description</label>
-                  <textarea
-                    rows={3}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Objectives and program flow..."
-                    className="w-full p-2.5 rounded-none bg-white border border-[#C9D0DB] text-xs text-[#18212F] placeholder:text-[#6B778A] focus:border-[#24408E] focus:ring-2 focus:ring-[#24408E]/20 outline-none resize-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-semibold text-[#18212F] block mb-1">
-                    Registration Link (Optional)
-                  </label>
-                  <input
-                    value={regLink}
-                    onChange={(e) => setRegLink(e.target.value)}
-                    placeholder="https://forms.gle/..."
-                    className="w-full p-2.5 rounded-none bg-white border border-[#C9D0DB] text-xs text-[#18212F] placeholder:text-[#6B778A] focus:border-[#24408E] focus:ring-2 focus:ring-[#24408E]/20 outline-none"
-                  />
-                </div>
-
-                {/* Standard Supporting Document Uploads (No AI Controls on Facilitator Side) */}
-                <div className="p-3.5 sm:p-4 rounded-none bg-[#F7F8FA] border border-[#DDE2EA] space-y-2.5 mt-3">
-                  <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#DDE2EA] pb-2">
-                    <span className="text-xs font-bold text-[#18212F] uppercase tracking-wider flex items-center gap-1.5">
-                      <Paperclip className="size-3.5 text-[#24408E] shrink-0" /> Clearance Documents & Attachments
-                    </span>
-                    <span className="text-[11px] text-[#5B6678]">PDF, PNG, or JPEG</span>
-                  </div>
-                  <p className="text-[11px] text-[#5B6678]">
-                    The <span className="font-semibold text-[#18212F]">Activity Proposal Form (APF — SAO-TEMP1)</span> is strictly required (merged APF + Requisition Form PDFs are accepted). Attach other forms only as needed based on your APF details.
-                  </p>
-
-                  {/* Signed APF Form (Strictly Required) */}
-                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-none bg-white border border-[#DDE2EA] hover:border-[#24408E]/50 transition">
-                    <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 text-xs text-[#18212F] cursor-pointer flex-1 min-w-0">
-                      <span className="flex items-center gap-2 min-w-0">
-                        <Paperclip className="size-3.5 text-[#24408E] shrink-0" />
-                        <span className="font-medium">Signed APF Form *</span>
-                      </span>
-                      <span className="text-[11px] text-[#1F7A4D] font-mono truncate sm:ml-auto sm:mr-2 pl-5 sm:pl-0">
-                        {apfFile
-                          ? apfFile.name
-                          : existingCarriedFiles[0]
-                          ? `${existingCarriedFiles[0].name} (existing)`
-                          : "Choose PDF / PNG / JPEG"}
-                      </span>
-                      <input
-                        key={apfFile ? apfFile.name : "apf-empty"}
-                        type="file"
-                        accept=".pdf,image/png,image/jpeg"
-                        className="hidden"
-                        onChange={(e) => {
-                          if (e.target.files?.[0]) {
-                            setApfFile(e.target.files[0]);
-                          }
-                        }}
-                      />
+                  <div className="col-12">
+                    <label htmlFor="prop-desc" className="form-label">
+                      Description &amp; Program Objectives
                     </label>
-                    {apfFile && (
-                      <button
-                        type="button"
-                        onClick={() => setApfFile(null)}
-                        className="text-[#5B6678] hover:text-[#B3261E] transition p-1 rounded-none hover:bg-[#FBEDEC] cursor-pointer shrink-0"
-                        title="Remove attachment"
-                      >
-                        <X className="size-3.5" />
-                      </button>
-                    )}
+                    <textarea
+                      id="prop-desc"
+                      rows={3}
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      placeholder="Summarize objectives, schedule highlights, and target participants..."
+                      className="form-control"
+                    />
                   </div>
 
-                  {/* Conditional Requisition Form (RF) */}
-                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-none bg-white border border-[#DDE2EA] hover:border-[#24408E]/50 transition">
-                    <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 text-xs text-[#18212F] cursor-pointer flex-1 min-w-0">
-                      <span className="flex items-center gap-2 min-w-0">
-                        <Paperclip className="size-3.5 text-[#24408E] shrink-0" />
-                        <span className="font-medium">
-                          Requisition Form (RF — Only if Budget / Purchases Needed)
-                        </span>
-                      </span>
-                      <span className="text-[11px] text-[#1F7A4D] font-mono truncate sm:ml-auto sm:mr-2 pl-5 sm:pl-0">
-                        {requisitionFile ? requisitionFile.name : "Optional / If Separate from APF"}
-                      </span>
-                      <input
-                        key={requisitionFile ? requisitionFile.name : "rf-empty"}
-                        type="file"
-                        accept=".pdf,image/png,image/jpeg"
-                        className="hidden"
-                        onChange={(e) => {
-                          if (e.target.files?.[0]) {
-                            setRequisitionFile(e.target.files[0]);
-                          }
-                        }}
-                      />
+                  <div className="col-12">
+                    <label htmlFor="prop-reglink" className="form-label">
+                      Registration Link (Optional)
                     </label>
-                    {requisitionFile && (
-                      <button
-                        type="button"
-                        onClick={() => setRequisitionFile(null)}
-                        className="text-[#5B6678] hover:text-[#B3261E] transition p-1 rounded-none hover:bg-[#FBEDEC] cursor-pointer shrink-0"
-                        title="Remove attachment"
-                      >
-                        <X className="size-3.5" />
-                      </button>
-                    )}
+                    <input
+                      id="prop-reglink"
+                      type="url"
+                      value={regLink}
+                      onChange={(e) => setRegLink(e.target.value)}
+                      placeholder="https://forms.gle/..."
+                      className="form-control"
+                    />
                   </div>
 
-                  {/* Participant Waivers (Conditional) */}
-                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-none bg-white border border-[#DDE2EA] hover:border-[#24408E]/50 transition">
-                    <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 text-xs text-[#18212F] cursor-pointer flex-1 min-w-0">
-                      <span className="flex items-center gap-2 min-w-0">
-                        <Paperclip className="size-3.5 text-[#24408E] shrink-0" />
-                        <span className="font-medium">Participant Waivers (Only if Off-Campus / MPH1)</span>
+                  {/* UC-03 Document Upload / Remove / Replace */}
+                  <div className="col-12">
+                    <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                      <label className="form-label mb-0 fw-semibold">
+                        Clearance Documents <span className="text-danger">*</span>
+                      </label>
+                      <span className="badge bg-light text-secondary border">
+                        {selectedFiles.length} / {MAX_PROPOSAL_FILES} files &middot; PDF/PNG/JPEG ≤
+                        15 MB
                       </span>
-                      <span className="text-[11px] text-[#1F7A4D] font-mono truncate sm:ml-auto sm:mr-2 pl-5 sm:pl-0">
-                        {waiverFile ? waiverFile.name : "Optional / As Needed"}
-                      </span>
-                      <input
-                        key={waiverFile ? waiverFile.name : "waiver-empty"}
-                        type="file"
-                        accept=".pdf,image/png,image/jpeg"
-                        className="hidden"
-                        onChange={(e) => {
-                          if (e.target.files?.[0]) {
-                            setWaiverFile(e.target.files[0]);
-                          }
-                        }}
-                      />
-                    </label>
-                    {waiverFile && (
-                      <button
-                        type="button"
-                        onClick={() => setWaiverFile(null)}
-                        className="text-[#5B6678] hover:text-[#B3261E] transition p-1 rounded-none hover:bg-[#FBEDEC] cursor-pointer shrink-0"
-                        title="Remove attachment"
-                      >
-                        <X className="size-3.5" />
-                      </button>
-                    )}
-                  </div>
+                    </div>
 
-                  {/* Additional Supporting Forms (Conditional) */}
-                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-none bg-white border border-[#DDE2EA] hover:border-[#24408E]/50 transition">
-                    <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 text-xs text-[#18212F] cursor-pointer flex-1 min-w-0">
-                      <span className="flex items-center gap-2 min-w-0">
-                        <Paperclip className="size-3.5 text-[#24408E] shrink-0" />
-                        <span className="font-medium">
-                          Other Supporting Forms (Borrowing / External Co-Org — As Needed)
-                        </span>
-                      </span>
-                      <span className="text-[11px] text-[#1F7A4D] font-mono truncate sm:ml-auto sm:mr-2 pl-5 sm:pl-0">
-                        {supportingFile ? supportingFile.name : "Optional / As Needed"}
-                      </span>
-                      <input
-                        key={supportingFile ? supportingFile.name : "supporting-empty"}
-                        type="file"
-                        accept=".pdf,image/png,image/jpeg"
-                        className="hidden"
-                        onChange={(e) => {
-                          if (e.target.files?.[0]) {
-                            setSupportingFile(e.target.files[0]);
-                          }
-                        }}
-                      />
-                    </label>
-                    {supportingFile && (
-                      <button
-                        type="button"
-                        onClick={() => setSupportingFile(null)}
-                        className="text-[#5B6678] hover:text-[#B3261E] transition p-1 rounded-none hover:bg-[#FBEDEC] cursor-pointer shrink-0"
-                        title="Remove attachment"
-                      >
-                        <X className="size-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
+                    <input
+                      ref={replaceInputRef}
+                      type="file"
+                      accept=".pdf,image/png,image/jpeg"
+                      className="d-none"
+                      onChange={handleReplaceFileChange}
+                    />
 
-                {/* Single Standard Submit Button */}
-                <div className="flex flex-wrap items-center gap-2.5 pt-2">
-                  {editingEvent && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        resetForm();
-                        setActiveNav("submitted");
-                      }}
-                      className="px-4 py-2.5 rounded-none border border-[#C9D0DB] bg-white hover:bg-[#F2F4F7] text-[#18212F] font-semibold text-xs cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                  )}
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="flex-1 min-w-[200px] py-2.5 px-4 rounded-none font-bold text-xs flex items-center justify-center gap-2 transition-all bg-[#24408E] hover:bg-[#1B3270] text-white shadow-xs cursor-pointer disabled:opacity-50"
-                  >
-                    <Send className="size-3.5" />
-                    {submitting
-                      ? editingEvent
-                        ? "Resubmitting Proposal..."
-                        : "Submitting Proposal..."
-                      : editingEvent
-                      ? "Save Changes & Resubmit Proposal"
-                      : "Submit Proposal"}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* ── TAB 3: YOUR SUBMITTED PROPOSALS ── */}
-        {activeNav === "submitted" && (
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8">
-            <div className="max-w-5xl mx-auto flex flex-col">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-xs font-bold tracking-wider text-[#24408E] uppercase">
-                  Your Submitted Proposals
-                </h2>
-                <span className="text-xs text-[#5B6678]">{events.length} Total</span>
-              </div>
-
-              <div className="space-y-3">
-                {events.length === 0 ? (
-                  <div className="p-8 rounded-none bg-white border border-[#DDE2EA] text-center text-xs text-[#5B6678]">
-                    No proposals submitted yet. Go to <b>Submit Proposal</b> to create one.
-                  </div>
-                ) : (
-                  events.map((item) => {
-                    const decoded = decodeProposalDescription(item.description);
-                    const needsRev = isRevisionStatus(item.status);
-                    return (
-                      <div
-                        key={item.event_id}
-                        className={`p-5 rounded-none bg-white border space-y-2.5 text-left shadow-xs ${
-                          needsRev ? "border-[#E5C98B] ring-1 ring-[#E5C98B]/60" : "border-[#DDE2EA]"
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div>
-                            <h3 className="text-sm font-bold text-[#18212F]">{item.title}</h3>
-                            <p className="text-xs text-[#5B6678]">{item.organization || "Student Org"}</p>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                            {decoded.files.length > 0 && (
-                              <span className="text-[10px] font-mono px-2 py-0.5 rounded-none border bg-[#EAEFFA] text-[#24408E] border-[#C5D3F3] flex items-center gap-1">
-                                <Paperclip className="size-3" /> {decoded.files.length} Attachment
-                                {decoded.files.length === 1 ? "" : "s"}
-                              </span>
-                            )}
-                            <span
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded-none capitalize border ${getStatusBadgeClasses(
-                                item.status
-                              )}`}
-                            >
-                              {item.status ? item.status.replace("_", " ") : "Pending"}
-                            </span>
-                          </div>
+                    {selectedFiles.length < MAX_PROPOSAL_FILES && (
+                      <label className="metis-dropzone d-block w-100 mb-3">
+                        <i className="bi bi-cloud-arrow-up fs-3 text-primary d-block mb-1" />
+                        <div className="fw-semibold small">
+                          Upload Signed APF, Waivers, or Supporting Venue Documents
                         </div>
-
-                        <div className="flex flex-wrap items-center gap-4 text-[11px] text-[#5B6678]">
-                          <span className="flex items-center gap-1">
-                            <Calendar className="size-3 text-[#24408E]" />{" "}
-                            {formatEventDateDisplay(item.event_date)}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <Clock className="size-3 text-[#24408E]" /> {item.start_time || "--"} -{" "}
-                            {item.end_time || "--"}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <MapPin className="size-3 text-[#24408E]" /> {item.venue || "No venue"}
-                          </span>
+                        <div className="text-muted" style={{ fontSize: "0.75rem" }}>
+                          PDF, PNG, or JPEG up to 15 MB per file (max {MAX_PROPOSAL_FILES} files)
                         </div>
+                        <input
+                          type="file"
+                          multiple
+                          accept=".pdf,image/png,image/jpeg"
+                          className="d-none"
+                          onChange={(e) => {
+                            handleAddFiles(e.target.files);
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                    )}
 
-                        {decoded.cleanDescription && (
-                          <p className="text-xs text-[#4B5563] leading-relaxed">
-                            {decoded.cleanDescription}
-                          </p>
-                        )}
-
-                        {decoded.files.length > 0 && (
-                          <div className="flex flex-wrap gap-2 pt-0.5">
-                            {decoded.files.map((att, idx) => (
+                    {selectedFiles.length > 0 && (
+                      <ul className="list-group">
+                        {selectedFiles.map((file, idx) => (
+                          <li
+                            key={`${file.name}-${idx}`}
+                            className="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2"
+                          >
+                            <div className="d-flex align-items-center gap-2 min-w-0">
+                              <i className="bi bi-file-earmark-pdf text-primary flex-shrink-0" />
+                              <div className="min-w-0">
+                                <div className="small fw-medium text-truncate">{file.name}</div>
+                                <div className="text-muted" style={{ fontSize: "0.75rem" }}>
+                                  {formatFileSize(file.size)}{" "}
+                                  {idx === 0 ? "· Primary Proposal Form" : "· Supporting Document"}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="d-flex gap-1 flex-shrink-0">
                               <button
-                                key={`${item.event_id}-att-${idx}`}
                                 type="button"
-                                onClick={() => {
-                                  const url = carriedAttachmentToBlobUrl(att);
-                                  if (url) window.open(url, "_blank", "noopener,noreferrer");
-                                }}
-                                className="max-w-full px-2.5 py-1 rounded-none bg-[#F7F8FA] hover:bg-[#EAEFFA] border border-[#DDE2EA] text-[11px] text-[#24408E] font-medium flex items-center gap-1.5 cursor-pointer"
+                                onClick={() => handleTriggerReplace(idx)}
+                                className="btn btn-sm btn-outline-secondary"
                               >
-                                <Paperclip className="size-3 shrink-0" />
-                                <span className="truncate max-w-[180px] sm:max-w-[240px]">{att.name}</span>
-                                <ExternalLink className="size-3 shrink-0" />
+                                Replace
                               </button>
-                            ))}
-                          </div>
-                        )}
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveFile(idx)}
+                                aria-label={`Remove ${file.name}`}
+                                className="btn btn-sm btn-outline-danger"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
 
-                        {needsRev && (
-                          <div className="p-3.5 rounded-none bg-[#FFF4DC] border border-[#E5C98B] text-xs space-y-2.5 mt-2">
-                            <div>
-                              <span className="font-bold flex items-center gap-1.5 mb-0.5 text-[#8A5A00]">
-                                <AlertCircle className="size-3.5" /> Coordinator Revision Notes:
-                              </span>
-                              <p className="text-[#6B4600] whitespace-pre-line">
-                                {item.admin_feedback ||
-                                  "The coordinator requested updates before this proposal can be endorsed."}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => handleStartEditProposal(item)}
-                              className="px-3.5 py-2 rounded-none bg-[#24408E] hover:bg-[#1B3270] text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
-                            >
-                              <Pencil className="size-3.5" />
-                              Edit & Resubmit to Admin
-                            </button>
-                          </div>
-                        )}
+                    {editingEvent &&
+                      selectedFiles.length === 0 &&
+                      existingCarriedFiles.length > 0 && (
+                        <div className="form-text">
+                          {existingCarriedFiles.length} previously uploaded file(s) will be
+                          preserved unless you upload replacements above.
+                        </div>
+                      )}
+                  </div>
 
-                        {/* Cryptographic Clearance Seal & Mobile Syndication */}
-                        {item.status === "approved" && (
-                          <div className="p-3 rounded-none bg-[#E6F3EC] border border-[#B6DFC8] text-xs space-y-1.5 mt-2.5">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-[#1F7A4D] font-bold text-[11px] flex items-center gap-1.5">
-                                <ShieldCheck className="size-3.5 shrink-0" /> Institutional Clearance Endorsement
-                              </span>
-                              <span className="text-[9px] px-2 py-0.5 rounded-none bg-white text-[#1F7A4D] border border-[#B6DFC8] font-semibold">
-                                RA 8792 Signed
-                              </span>
-                            </div>
-                            <div className="font-mono text-[9px] text-[#18212F] break-all bg-white/80 p-2 rounded-none border border-[#B6DFC8]">
-                              SHA-256:{" "}
-                              {item.clearance_hash ||
-                                "7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069"}
-                            </div>
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#5B6678]">
-                              <span>Status: Endorsed by Coordinator</span>
-                              <span className="text-[#1F7A4D] font-semibold">
-                                ✓ Live on Campus Mobile App
-                              </span>
-                            </div>
-                          </div>
-                        )}
+                  {formError && (
+                    <div className="col-12">
+                      <div role="alert" className="alert alert-danger py-2 px-3 small mb-0">
+                        <i className="bi bi-exclamation-circle me-2" aria-hidden="true" />
+                        {formError}
                       </div>
-                    );
-                  })
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="card-footer d-flex flex-wrap justify-content-end gap-2">
+                {editingEvent && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetForm();
+                      setActiveNav("submitted");
+                    }}
+                    className="btn btn-outline-secondary"
+                  >
+                    Cancel
+                  </button>
                 )}
+                <button type="submit" disabled={submitting} className="btn btn-primary">
+                  {submitting ? (
+                    <>
+                      <span className="spinner-border spinner-border-sm me-2" />
+                      {editingEvent ? "Resubmitting..." : "Submitting..."}
+                    </>
+                  ) : (
+                    <>
+                      <i className="bi bi-send me-2" aria-hidden="true" />
+                      {editingEvent ? "Save Changes & Resubmit" : "Submit Proposal"}
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {/* Right Column: Compliance Checklist & Revision Remarks */}
+          <div className="col-lg-4 d-flex flex-column gap-4">
+            {editingEvent && (
+              <div className="card border-warning">
+                <div className="card-header bg-warning bg-opacity-10">
+                  <h2 className="h6 card-title mb-0 text-warning-emphasis">
+                    <i className="bi bi-exclamation-triangle me-2" aria-hidden="true" />
+                    Revision Requested
+                  </h2>
+                </div>
+                <div className="card-body small" style={{ whiteSpace: "pre-line" }}>
+                  {editingEvent.admin_feedback ||
+                    "Please address reviewer remarks and resubmit with updated files."}
+                </div>
+              </div>
+            )}
+
+            <div className="card">
+              <div className="card-header">
+                <h2 className="h6 card-title mb-0">
+                  <i className="bi bi-list-check me-2 text-primary" aria-hidden="true" />
+                  Clearance Submission Checklist
+                </h2>
+              </div>
+              <div className="card-body">
+                <ul className="list-unstyled d-flex flex-column gap-3 mb-0 small">
+                  <li className="d-flex gap-2">
+                    <i className="bi bi-check2-circle text-success flex-shrink-0 mt-1" />
+                    <span>
+                      <strong>Offline Acting Adviser Signature:</strong> Ensure your Activity
+                      Proposal Form (APF) is signed prior to scanning or exporting to PDF.
+                    </span>
+                  </li>
+                  <li className="d-flex gap-2">
+                    <i className="bi bi-check2-circle text-success flex-shrink-0 mt-1" />
+                    <span>
+                      <strong>Venue Waivers:</strong> Attach Participant Waivers when booking
+                      Multipurpose Hall 1 (MPH1) or off-campus venues.
+                    </span>
+                  </li>
+                  <li className="d-flex gap-2">
+                    <i className="bi bi-check2-circle text-success flex-shrink-0 mt-1" />
+                    <span>
+                      <strong>Consistent Metadata:</strong> Verify event title, date, schedule, and
+                      venue match the attached proposal document.
+                    </span>
+                  </li>
+                  <li className="d-flex gap-2">
+                    <i className="bi bi-check2-circle text-success flex-shrink-0 mt-1" />
+                    <span>
+                      <strong>Attachment Limits:</strong> Up to 5 files (PDF, PNG, or JPEG), max 15
+                      MB each.
+                    </span>
+                  </li>
+                </ul>
               </div>
             </div>
           </div>
-        )}
-      </div>
-    </div>
+        </div>
+      )}
+
+      {/* ── TAB 3: SUBMITTED PROPOSALS (METIS ORDERS.HTML DATA TABLE + EXPANDED RECEIPT) ── */}
+      {activeNav === "submitted" && (
+        <div className="d-flex flex-column gap-4">
+          {formSuccess && (
+            <div className="alert alert-success d-flex align-items-center justify-content-between mb-0">
+              <span>
+                <i className="bi bi-check-circle me-2" aria-hidden="true" />
+                {formSuccess}
+              </span>
+              <button
+                type="button"
+                className="btn-close"
+                onClick={() => setFormSuccess("")}
+                aria-label="Dismiss"
+              />
+            </div>
+          )}
+
+          <div className="card">
+            <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <div className="btn-group btn-group-sm flex-wrap" role="group">
+                {(
+                  [
+                    ["all", `All (${events.length})`],
+                    ["pending", `Pending (${pendingCount})`],
+                    ["revision", `Revision (${revisionEvents.length})`],
+                    ["approved", `Approved (${approvedCount})`],
+                    ["rejected", `Rejected (${rejectedCount})`],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setSubmittedFilter(key)}
+                    className={`btn ${
+                      submittedFilter === key ? "btn-primary" : "btn-outline-secondary"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <span className="small text-muted">{filteredSubmitted.length} shown</span>
+            </div>
+
+            <div className="card-body p-0">
+              {filteredSubmitted.length === 0 ? (
+                <div className="p-5 text-center text-muted">
+                  <i className="bi bi-folder2 fs-2 d-block mb-2 opacity-50" />
+                  <div className="fw-medium text-body">No proposals match this filter</div>
+                  <div className="small">Use Submit Proposal to create a new event submission.</div>
+                </div>
+              ) : (
+                <div className="table-responsive">
+                  <table className="table table-hover align-middle mb-0">
+                    <thead className="table-light">
+                      <tr>
+                        <th>Event Proposal</th>
+                        <th>Schedule &amp; Venue</th>
+                        <th>Routing</th>
+                        <th>Files</th>
+                        <th>Status</th>
+                        <th className="text-end">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredSubmitted.map((item) => {
+                        const decoded = decodeProposalDescription(item.description);
+                        const needsRev = isRevisionStatus(item.status);
+                        const routing = getEventBudgetDeclaration(item);
+                        const isApproved =
+                          item.status === "approved" || item.status === "completed";
+                        const isOpen = expandedEventId === item.event_id;
+
+                        return (
+                          <>
+                            <tr key={item.event_id}>
+                              <td>
+                                <div className="fw-semibold small">{item.title}</div>
+                                <div className="text-muted" style={{ fontSize: "0.75rem" }}>
+                                  {item.organization || "Student Organization"}
+                                </div>
+                              </td>
+                              <td className="small">
+                                <div>{formatEventDateDisplay(item.event_date)}</div>
+                                <div className="text-muted" style={{ fontSize: "0.75rem" }}>
+                                  {item.start_time || "--"} – {item.end_time || "--"} &middot;{" "}
+                                  {item.venue || "No venue"}
+                                </div>
+                              </td>
+                              <td>
+                                <span className="badge bg-light text-secondary border">
+                                  {routing === "with_budget" ? "With-Budget" : "No-Budget"}
+                                </span>
+                              </td>
+                              <td className="small text-muted">
+                                <i className="bi bi-paperclip me-1" />
+                                {decoded.files.length}
+                              </td>
+                              <td>
+                                <StatusBadge status={item.status} />
+                              </td>
+                              <td className="text-end">
+                                <div className="d-inline-flex gap-1">
+                                  {needsRev && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleStartEditProposal(item)}
+                                      className="btn btn-sm btn-primary"
+                                    >
+                                      <i className="bi bi-pencil me-1" /> Edit &amp; Resubmit
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedEventId(isOpen ? null : item.event_id)
+                                    }
+                                    className="btn btn-sm btn-outline-secondary"
+                                  >
+                                    {isOpen ? "Hide" : "Details"}
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+
+                            {isOpen && (
+                              <tr key={`${item.event_id}-detail`} className="table-light">
+                                <td colSpan={6} className="p-3 p-md-4">
+                                  <div className="d-flex flex-column gap-3">
+                                    {decoded.cleanDescription && (
+                                      <p className="small mb-0 text-body">
+                                        {decoded.cleanDescription}
+                                      </p>
+                                    )}
+
+                                    {decoded.files.length > 0 && (
+                                      <div className="d-flex flex-wrap gap-2">
+                                        {decoded.files.map((att, idx) => (
+                                          <button
+                                            key={`${item.event_id}-att-${idx}`}
+                                            type="button"
+                                            onClick={() => {
+                                              const url = carriedAttachmentToBlobUrl(att);
+                                              if (url)
+                                                window.open(url, "_blank", "noopener,noreferrer");
+                                            }}
+                                            className="btn btn-sm btn-outline-primary bg-white"
+                                          >
+                                            <i className="bi bi-paperclip me-1" />
+                                            {att.name}{" "}
+                                            <i className="bi bi-box-arrow-up-right ms-1" />
+                                          </button>
+                                        ))}
+                                      </div>
+                                    )}
+
+                                    {needsRev && (
+                                      <div className="alert alert-warning mb-0 small">
+                                        <div className="fw-semibold mb-1">
+                                          Reviewer Revision Notes
+                                        </div>
+                                        <div style={{ whiteSpace: "pre-line" }}>
+                                          {item.admin_feedback ||
+                                            "Updates requested before endorsement."}
+                                        </div>
+                                      </div>
+                                    )}
+
+                                    {/* RA 8792 Signed Endorsement Receipt (ZERO Mobile App Badge) */}
+                                    {isApproved && (
+                                      <div className="alert alert-success mb-0 small d-flex flex-column gap-2">
+                                        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                          <span className="fw-semibold">
+                                            <i className="bi bi-shield-check me-1" />
+                                            Institutional Clearance Endorsement
+                                          </span>
+                                          <span className="badge bg-success">RA 8792 Signed</span>
+                                        </div>
+                                        {item.clearance_hash && (
+                                          <div className="font-monospace bg-white border border-success-subtle rounded p-2 text-break text-body">
+                                            SHA-256: {item.clearance_hash}
+                                          </div>
+                                        )}
+                                        <div className="text-success-emphasis">
+                                          Endorsed and cleared for institutional event scheduling.
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── TAB 4: EVENT REPORTS (UC-07 ORG-SCOPED READ-ONLY WITH APEXCHARTS) ── */}
+      {activeNav === "reports" && (
+        <div className="d-flex flex-column gap-4">
+          <div className="row g-3 g-lg-4">
+            <div className="col-sm-6 col-xl-3">
+              <div className="card stats-card">
+                <div className="card-body">
+                  <div className="d-flex align-items-center">
+                    <div className="stats-icon bg-primary bg-opacity-10 text-primary flex-shrink-0">
+                      <i className="bi bi-calendar-event" aria-hidden="true" />
+                    </div>
+                    <div className="ms-3">
+                      <p className="h6 mb-0 text-muted">Org Events</p>
+                      <div className="h3 mb-0 tabular-nums">
+                        {reportsBundle?.kpis.totalEvents ?? 0}
+                      </div>
+                      <small className="text-muted">Read-only scope</small>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="col-sm-6 col-xl-3">
+              <div className="card stats-card">
+                <div className="card-body">
+                  <div className="d-flex align-items-center">
+                    <div className="stats-icon bg-success bg-opacity-10 text-success flex-shrink-0">
+                      <i className="bi bi-chat-square-text" aria-hidden="true" />
+                    </div>
+                    <div className="ms-3">
+                      <p className="h6 mb-0 text-muted">Responses</p>
+                      <div className="h3 mb-0 tabular-nums">
+                        {reportsBundle?.kpis.totalAnswered ?? 0}
+                      </div>
+                      <small className="text-muted">Attendee evaluations</small>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="col-sm-6 col-xl-3">
+              <div className="card stats-card">
+                <div className="card-body">
+                  <div className="d-flex align-items-center">
+                    <div className="stats-icon bg-info bg-opacity-10 text-info flex-shrink-0">
+                      <i className="bi bi-people" aria-hidden="true" />
+                    </div>
+                    <div className="ms-3">
+                      <p className="h6 mb-0 text-muted">Participation</p>
+                      <div className="h3 mb-0 tabular-nums">
+                        {reportsBundle?.kpis.overallParticipationRate ?? 0}%
+                      </div>
+                      <small className="text-muted">Turnout rate</small>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="col-sm-6 col-xl-3">
+              <div className="card stats-card">
+                <div className="card-body">
+                  <div className="d-flex align-items-center">
+                    <div className="stats-icon bg-warning bg-opacity-10 text-warning flex-shrink-0">
+                      <i className="bi bi-star" aria-hidden="true" />
+                    </div>
+                    <div className="ms-3">
+                      <p className="h6 mb-0 text-muted">Mean Rating</p>
+                      <div className="h3 mb-0 tabular-nums">
+                        {reportsBundle?.kpis.overallMeanRating != null
+                          ? `${reportsBundle.kpis.overallMeanRating.toFixed(1)} / 5`
+                          : "–"}
+                      </div>
+                      <small className="text-muted">Post-event score</small>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {reportsBundle && reportsBundle.rows.length > 0 && (
+            <div className="card">
+              <div className="card-header d-flex justify-content-between align-items-center">
+                <h2 className="h5 card-title mb-0">Target Attendees vs. Evaluation Responses</h2>
+                <span className="badge bg-light text-secondary border">Read-Only</span>
+              </div>
+              <div className="card-body">
+                <MetisApexChart options={orgTurnoutChartOptions} height={280} />
+              </div>
+            </div>
+          )}
+
+          {!reportsBundle || reportsBundle.rows.length === 0 ? (
+            <div className="card">
+              <div className="card-body py-5 text-center text-muted">
+                <i className="bi bi-bar-chart fs-2 d-block mb-2 opacity-50" />
+                <div className="fw-medium text-body">No organization event reports yet</div>
+                <div className="small">
+                  Turnout and post-event evaluation summaries for{" "}
+                  {currentUser?.organization || "your organization"} will appear here once events
+                  are approved and evaluated.
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="d-flex flex-column gap-3">
+              {reportsBundle.rows.map((row) => (
+                <div key={row.eventId} className="card">
+                  <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                      <h2 className="h6 card-title mb-0 fw-semibold">{row.title}</h2>
+                      <small className="text-muted">
+                        {formatEventDateDisplay(row.eventDate)} &middot; {row.venue}
+                      </small>
+                    </div>
+                    <StatusBadge status={row.status} />
+                  </div>
+                  <div className="card-body d-flex flex-column gap-3">
+                    <div className="row g-3 text-center">
+                      <div className="col-6 col-md-3">
+                        <div className="border rounded p-2 bg-light">
+                          <div className="small text-muted">Target</div>
+                          <div className="fw-semibold tabular-nums">
+                            {row.targetAttendees || "–"}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="col-6 col-md-3">
+                        <div className="border rounded p-2 bg-light">
+                          <div className="small text-muted">Responses</div>
+                          <div className="fw-semibold tabular-nums">{row.responsesCount}</div>
+                        </div>
+                      </div>
+                      <div className="col-6 col-md-3">
+                        <div className="border rounded p-2 bg-light">
+                          <div className="small text-muted">Participation</div>
+                          <div className="fw-semibold tabular-nums">{row.participationRate}%</div>
+                        </div>
+                      </div>
+                      <div className="col-6 col-md-3">
+                        <div className="border rounded p-2 bg-light">
+                          <div className="small text-muted">Mean Rating</div>
+                          <div className="fw-semibold tabular-nums">
+                            {row.meanRating !== null ? `${row.meanRating.toFixed(1)} / 5` : "–"}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {row.aiFeedbackAnalysis ? (
+                      <div className="border rounded p-3 bg-light d-flex flex-column gap-3 small">
+                        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                          <span className="fw-semibold">Post-Event Feedback Summary</span>
+                          <span
+                            className={`badge ${
+                              row.aiFeedbackAnalysis.overallSentiment === "Positive"
+                                ? "bg-success"
+                                : row.aiFeedbackAnalysis.overallSentiment === "Mixed"
+                                ? "bg-warning text-dark"
+                                : "bg-danger"
+                            }`}
+                          >
+                            {row.aiFeedbackAnalysis.overallSentiment} &middot;{" "}
+                            {row.aiFeedbackAnalysis.sentimentScore}/100
+                          </span>
+                        </div>
+                        <p className="mb-0 text-muted">{row.aiFeedbackAnalysis.executiveSummary}</p>
+                        <div className="row g-3">
+                          <div className="col-md-4">
+                            <div className="bg-white border rounded p-3 h-100">
+                              <div className="fw-semibold text-success mb-1">Key Strengths</div>
+                              <ul className="ps-3 mb-0 text-muted">
+                                {row.aiFeedbackAnalysis.keyStrengths.map((s, i) => (
+                                  <li key={i}>{s}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          </div>
+                          <div className="col-md-4">
+                            <div className="bg-white border rounded p-3 h-100">
+                              <div className="fw-semibold text-warning-emphasis mb-1">
+                                Areas for Improvement
+                              </div>
+                              <ul className="ps-3 mb-0 text-muted">
+                                {row.aiFeedbackAnalysis.areasForImprovement.map((s, i) => (
+                                  <li key={i}>{s}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          </div>
+                          <div className="col-md-4">
+                            <div className="bg-white border rounded p-3 h-100">
+                              <div className="fw-semibold text-primary mb-1">Recommendations</div>
+                              <ul className="ps-3 mb-0 text-muted">
+                                {row.aiFeedbackAnalysis.actionableRecommendations.map((s, i) => (
+                                  <li key={i}>{s}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="small text-muted">
+                        {row.responsesCount > 0
+                          ? "Attendee responses recorded. Executive feedback summary will appear once generated by reviewers."
+                          : "No attendee evaluation responses submitted for this event yet."}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </MetisShell>
   );
 }
