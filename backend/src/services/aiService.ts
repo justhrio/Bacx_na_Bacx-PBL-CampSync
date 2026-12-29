@@ -11,6 +11,8 @@ import {
   type GeneratedSurveyResult,
   type PreScreenResult,
   preScreenResponseSchema,
+  type ProposalExtractionResult,
+  proposalExtractionResponseSchema,
   type SurveyDiagnosticsResult,
   surveyDiagnosticsResponseSchema,
   surveyGeneratorResponseSchema,
@@ -221,6 +223,173 @@ function computeDaysUntilEvent(eventDate?: string, explicitDays?: number): numbe
   const target = new Date(eventDate).getTime();
   if (Number.isNaN(target)) return null;
   return Math.round((target - Date.now()) / (1000 * 60 * 60 * 24));
+}
+
+// ============================================================================
+// 0. Facilitator Document Auto-Fill Extraction (UC-03)
+//    Reads uploaded APF / supporting PDF or scan to pre-populate Event Proposal Details.
+// ============================================================================
+
+interface RawProposalExtraction {
+  title?: string;
+  organization?: string;
+  eventDate?: string;
+  startTime?: string;
+  endTime?: string;
+  venue?: string;
+  expectedAttendees?: number;
+  budgetDeclaration?: "with_budget" | "no_budget" | "unknown";
+  hasExternalGuests?: "yes" | "no" | "unknown";
+  description?: string;
+  registrationLink?: string;
+  documentDetected?: string;
+  adviserSignatureDetected?: boolean;
+  notes?: string;
+}
+
+function normalizeExtractedDate(raw?: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  const iso = trimmed.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+  if (iso) return iso[1];
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toISOString().split("T")[0];
+}
+
+function normalizeExtractedTime(raw?: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  const match12 = trimmed.match(/^(\d{1,2}):(\d{2})\s*(am|pm)$/i);
+  if (match12) {
+    let hour = Number(match12[1]);
+    const min = match12[2];
+    const mer = match12[3].toLowerCase();
+    if (mer === "pm" && hour < 12) hour += 12;
+    if (mer === "am" && hour === 12) hour = 0;
+    return `${String(hour).padStart(2, "0")}:${min}`;
+  }
+  const match24 = trimmed.match(/^(\d{1,2}):(\d{2})/);
+  if (match24) {
+    const hour = Number(match24[1]);
+    const min = Number(match24[2]);
+    if (hour >= 0 && hour <= 23 && min >= 0 && min <= 59) {
+      return `${String(hour).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+    }
+  }
+  return null;
+}
+
+function cleanOptionalText(raw?: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || /^(n\/a|none|unknown|unspecified|null|-+)$/i.test(trimmed)) {
+    return null;
+  }
+  return trimmed;
+}
+
+export async function extractProposalFromDocuments(
+  documents: DocumentInput[]
+): Promise<ProposalExtractionResult & { modelUsed?: string }> {
+  if (!documents.length) {
+    throw new Error("At least one PDF or image file is required to extract event proposal details.");
+  }
+
+  const fileParts: Part[] = documents.map((doc) => {
+    const mimeType = normalizeMimeType(doc.mimeType, doc.filename);
+    return {
+      inlineData: {
+        mimeType,
+        data: doc.buffer.toString("base64"),
+      },
+    };
+  });
+
+  const promptText = `You are CampusSync's Proposal Form Reader for Asia Pacific College (APC) Activity Facilitators.
+Read the uploaded Activity Proposal Form (APF / SAO-TEMP1) and any supporting venue documents below, and accurately extract the event details to auto-fill the web proposal submission form.
+
+Extraction Rules:
+1. Extract ONLY what is explicitly present in the document(s). Leave a field empty ("") or 0 / "unknown" if not clearly stated — NEVER invent or fabricate dates, titles, or venues.
+2. title: Exact Activity Title from the APF.
+3. organization: Lead Organization Name from the APF.
+4. eventDate: Target event date formatted strictly as YYYY-MM-DD (if multiple dates are listed, use the first/start date).
+5. startTime & endTime: Target event time window formatted strictly as 24-hour HH:mm (e.g., "09:00", "17:00").
+6. venue: Exact Venue / Room / Hall / Platform stated on the APF.
+7. expectedAttendees: Projected participants / expected attendees as a positive integer (0 if not stated).
+8. budgetDeclaration: Routing metadata ONLY — return "with_budget" if the APF indicates requested funding/expenses/budget line items or With Budget, "no_budget" if No Budget / PHP 0 / N/A, or "unknown" if unclear. Do NOT audit or comment on financial math.
+9. hasExternalGuests: Return "yes" if external guests, speakers, industry mentors, or non-APC visitors are mentioned; "no" if strictly internal APC students/faculty; otherwise "unknown".
+10. description: Concise 2-4 sentence summary combining the APF Activity Description and Objectives (strictly non-financial).
+11. registrationLink: Extract an explicit http/https registration URL if printed in the document, else "".
+12. adviserSignatureDetected: Visually check whether a handwritten/digital signature or stamp is present on the offline Acting Adviser ("Verified by / Org Adviser") signature line.
+13. notes: 1 crisp, helpful sentence for the facilitator (e.g., confirming what was read or reminding them if the Acting Adviser signature looks unsigned).`;
+
+  const { response, modelUsed } = await generateContentWithModelFallback(
+    {
+      contents: [
+        {
+          role: "user",
+          parts: [{ text: promptText }, ...fileParts],
+        },
+      ],
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: proposalExtractionResponseSchema,
+      },
+    },
+    {
+      hedgeDelayMs: 2_500,
+      maxTotalTimeoutMs: 20_000,
+    }
+  );
+
+  const parsed = parseJsonResponse<RawProposalExtraction>(
+    response.text,
+    "proposal document extraction"
+  );
+
+  const rawLink = cleanOptionalText(parsed.registrationLink);
+  const registrationLink = rawLink && /^https?:\/\//i.test(rawLink) ? rawLink : null;
+
+  const expectedAttendees =
+    typeof parsed.expectedAttendees === "number" &&
+    Number.isFinite(parsed.expectedAttendees) &&
+    parsed.expectedAttendees > 0
+      ? Math.round(parsed.expectedAttendees)
+      : null;
+
+  const budgetDeclaration =
+    parsed.budgetDeclaration === "with_budget" || parsed.budgetDeclaration === "no_budget"
+      ? parsed.budgetDeclaration
+      : null;
+
+  const hasExternalGuests =
+    parsed.hasExternalGuests === "yes"
+      ? true
+      : parsed.hasExternalGuests === "no"
+      ? false
+      : null;
+
+  return {
+    title: cleanOptionalText(parsed.title),
+    organization: cleanOptionalText(parsed.organization),
+    eventDate: normalizeExtractedDate(parsed.eventDate),
+    startTime: normalizeExtractedTime(parsed.startTime),
+    endTime: normalizeExtractedTime(parsed.endTime),
+    venue: cleanOptionalText(parsed.venue),
+    expectedAttendees,
+    budgetDeclaration,
+    hasExternalGuests,
+    description: cleanOptionalText(parsed.description),
+    registrationLink,
+    documentDetected:
+      cleanOptionalText(parsed.documentDetected) || "Uploaded Proposal Document",
+    adviserSignatureDetected: Boolean(parsed.adviserSignatureDetected),
+    notes:
+      cleanOptionalText(parsed.notes) ||
+      "Review the auto-filled event details below before submitting.",
+    modelUsed,
+  };
 }
 
 // ============================================================================

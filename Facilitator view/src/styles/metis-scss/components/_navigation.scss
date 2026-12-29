@@ -354,8 +354,11 @@
 .sidebar-backdrop {
   display: none;
   position: fixed;
-  inset: 0;
-  background-color: rgba(0, 0, 0, 0.5);
+  top: var(--header-height);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background-color: rgba(0, 0, 0, 0.45);
   z-index: $zindex-modal-backdrop; // 1040
   opacity: 0;
   transition: opacity 0.3s ease;

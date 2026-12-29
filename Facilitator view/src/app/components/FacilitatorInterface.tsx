@@ -2,7 +2,11 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import type { ApexOptions } from "apexcharts";
 import { supabase } from "../../lib/supabase";
 import type { PortalUser } from "../../lib/auth";
-import type { BudgetDeclaration } from "../../lib/aiClient";
+import {
+  extractProposalFromDocuments,
+  type BudgetDeclaration,
+  type ProposalExtractionResult,
+} from "../../lib/aiClient";
 import {
   carriedAttachmentToBlobUrl,
   carriedAttachmentToFile,
@@ -124,12 +128,22 @@ export function FacilitatorInterface({
   const [description, setDescription] = useState("");
   const [regLink, setRegLink] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [extractingDocs, setExtractingDocs] = useState(false);
+  const [extractionStatus, setExtractionStatus] = useState<{
+    tone: "success" | "warning" | "info";
+    message: string;
+    detail?: string;
+    filledCount?: number;
+  } | null>(null);
+  const [isDragOver, setIsDragOver] = useState(false);
   const [formError, setFormError] = useState("");
   const [formSuccess, setFormSuccess] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
   const replaceIndexRef = useRef<number | null>(null);
+  const extractSeqRef = useRef(0);
+  const extractAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (currentUser?.organization && !editingEvent) {
@@ -177,6 +191,8 @@ export function FacilitatorInterface({
   }, [currentUser?.organization]);
 
   const resetForm = () => {
+    extractAbortRef.current?.abort();
+    extractSeqRef.current += 1;
     setEditingEvent(null);
     setExistingCarriedFiles([]);
     setTitle("");
@@ -191,10 +207,135 @@ export function FacilitatorInterface({
     setDescription("");
     setRegLink("");
     setSelectedFiles([]);
+    setExtractingDocs(false);
+    setExtractionStatus(null);
     setFormError("");
   };
 
+  const applyExtractedProposal = (
+    extracted: ProposalExtractionResult,
+    overwriteExisting: boolean
+  ): number => {
+    let filled = 0;
+
+    if (extracted.title && (overwriteExisting || !title.trim())) {
+      setTitle(extracted.title);
+      filled += 1;
+    }
+    if (
+      extracted.organization &&
+      (overwriteExisting ||
+        !organization.trim() ||
+        organization === (currentUser?.organization || "CS Society"))
+    ) {
+      setOrganization(extracted.organization);
+      filled += 1;
+    }
+    if (extracted.eventDate && (overwriteExisting || !date)) {
+      const norm = normalizeDateInput(extracted.eventDate);
+      if (norm) {
+        setDate(norm);
+        filled += 1;
+      }
+    }
+    if (extracted.startTime && (overwriteExisting || !startTime)) {
+      const norm = normalizeTimeInput(extracted.startTime);
+      if (norm) {
+        setStartTime(norm);
+        filled += 1;
+      }
+    }
+    if (extracted.endTime && (overwriteExisting || !endTime)) {
+      const norm = normalizeTimeInput(extracted.endTime);
+      if (norm) {
+        setEndTime(norm);
+        filled += 1;
+      }
+    }
+    if (extracted.venue && (overwriteExisting || !venue.trim())) {
+      setVenue(extracted.venue);
+      filled += 1;
+    }
+    if (
+      extracted.expectedAttendees &&
+      extracted.expectedAttendees > 0 &&
+      (overwriteExisting || !expectedAttendees.trim())
+    ) {
+      setExpectedAttendees(String(extracted.expectedAttendees));
+      filled += 1;
+    }
+    if (extracted.budgetDeclaration) {
+      setBudgetDeclaration(extracted.budgetDeclaration);
+      filled += 1;
+    }
+    if (extracted.hasExternalGuests !== null) {
+      setHasExternalGuests(extracted.hasExternalGuests);
+      filled += 1;
+    }
+    if (extracted.description && (overwriteExisting || !description.trim())) {
+      setDescription(extracted.description);
+      filled += 1;
+    }
+    if (extracted.registrationLink && (overwriteExisting || !regLink.trim())) {
+      setRegLink(extracted.registrationLink);
+      filled += 1;
+    }
+
+    return filled;
+  };
+
+  const runDocumentAutoFill = async (files: File[], overwriteExisting: boolean) => {
+    if (!files.length) return;
+    extractAbortRef.current?.abort();
+    const controller = new AbortController();
+    extractAbortRef.current = controller;
+    const seq = ++extractSeqRef.current;
+
+    setExtractingDocs(true);
+    setExtractionStatus(null);
+
+    try {
+      const extracted = await extractProposalFromDocuments(files, controller.signal);
+      if (seq !== extractSeqRef.current) return;
+
+      const filledCount = applyExtractedProposal(extracted, overwriteExisting);
+      const primaryName = files[0]?.name || "uploaded document";
+
+      if (filledCount > 0) {
+        setExtractionStatus({
+          tone: extracted.adviserSignatureDetected ? "success" : "warning",
+          filledCount,
+          message: `Auto-filled ${filledCount} event detail${filledCount === 1 ? "" : "s"} from ${primaryName}. Review all fields below before submitting.`,
+          detail: !extracted.adviserSignatureDetected
+            ? "Offline Acting Adviser signature was not clearly detected on the uploaded scan — please confirm your signed APF is attached."
+            : extracted.notes || undefined,
+        });
+      } else {
+        setExtractionStatus({
+          tone: "info",
+          filledCount: 0,
+          message: `Uploaded ${primaryName}, but no form fields could be read automatically. Please complete the Event Proposal Details below.`,
+          detail: extracted.notes || undefined,
+        });
+      }
+    } catch (err) {
+      if (seq !== extractSeqRef.current || controller.signal.aborted) return;
+      setExtractionStatus({
+        tone: "info",
+        message:
+          "Document attached. Automatic field reading is temporarily unavailable — please fill in Event Proposal Details manually below.",
+        detail: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      if (seq === extractSeqRef.current) {
+        setExtractingDocs(false);
+      }
+    }
+  };
+
   const handleStartEditProposal = (ev: EventRecord) => {
+    extractAbortRef.current?.abort();
+    extractSeqRef.current += 1;
     const decoded = decodeProposalDescription(ev.description);
     setEditingEvent(ev);
     setExistingCarriedFiles(decoded.files);
@@ -209,6 +350,8 @@ export function FacilitatorInterface({
     setHasExternalGuests(Boolean(ev.has_external_guests));
     setDescription(decoded.cleanDescription || "");
     setRegLink(ev.external_registration_link || ev.registration_link || "");
+    setExtractingDocs(false);
+    setExtractionStatus(null);
     setFormError("");
     setFormSuccess("");
 
@@ -232,6 +375,7 @@ export function FacilitatorInterface({
       }
     }
 
+    const hadFiles = selectedFiles.length > 0;
     const next = [...selectedFiles, ...incoming];
     const listCheck = validateProposalFileList(next);
     if (!listCheck.valid) {
@@ -239,11 +383,20 @@ export function FacilitatorInterface({
       return;
     }
     setSelectedFiles(next);
+    // Auto-fill form details from uploaded document(s): overwrite on first primary upload, fill blanks on additional files
+    void runDocumentAutoFill(next, !hadFiles && !editingEvent);
   };
 
   const handleRemoveFile = (index: number) => {
     setFormError("");
-    setSelectedFiles((prev) => prev.filter((_, idx) => idx !== index));
+    const next = selectedFiles.filter((_, idx) => idx !== index);
+    setSelectedFiles(next);
+    if (next.length === 0) {
+      extractAbortRef.current?.abort();
+      extractSeqRef.current += 1;
+      setExtractingDocs(false);
+      setExtractionStatus(null);
+    }
   };
 
   const handleTriggerReplace = (index: number) => {
@@ -264,7 +417,10 @@ export function FacilitatorInterface({
       return;
     }
     setFormError("");
-    setSelectedFiles((prev) => prev.map((f, idx) => (idx === targetIdx ? file : f)));
+    const next = selectedFiles.map((f, idx) => (idx === targetIdx ? file : f));
+    setSelectedFiles(next);
+    // Re-read replaced file (overwrite fields if replacing the primary APF at index 0)
+    void runDocumentAutoFill(next, targetIdx === 0);
   };
 
   const handleSubmitProposal = async (e: React.FormEvent) => {
@@ -456,7 +612,8 @@ export function FacilitatorInterface({
       title: editingEvent
         ? `Edit & Resubmit Proposal (#${editingEvent.event_id})`
         : "Submit Event Proposal",
-      subtitle: "Complete event details and attach signed clearance documents (PDF, PNG, or JPEG ≤ 15 MB)",
+      subtitle:
+        "Attach your signed clearance documents first to auto-fill event details, then review before submitting (PDF, PNG, or JPEG ≤ 15 MB)",
     },
     submitted: {
       title: "Submitted Proposals",
@@ -728,10 +885,10 @@ export function FacilitatorInterface({
             <form onSubmit={handleSubmitProposal} noValidate className="card">
               <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <h2 className="h5 card-title mb-0">
-                  <i className="bi bi-file-earmark-text me-2 text-primary" aria-hidden="true" />
+                  <i className="bi bi-file-earmark-arrow-up me-2 text-primary" aria-hidden="true" />
                   {editingEvent
                     ? `Revise Event Proposal #${editingEvent.event_id}`
-                    : "Event Proposal Details"}
+                    : "Proposal Documents & Event Details"}
                 </h2>
                 {editingEvent && (
                   <button
@@ -748,6 +905,184 @@ export function FacilitatorInterface({
               </div>
 
               <div className="card-body">
+                {/* STEP 1: CLEARANCE DOCUMENTS FIRST (Auto-fills Event Proposal Details below) */}
+                <div className="mb-4 pb-4 border-bottom">
+                  <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                    <h3 className="h6 mb-0 fw-semibold">
+                      1. Clearance Documents <span className="text-danger">*</span>
+                    </h3>
+                    <span className="badge bg-light text-secondary border">
+                      {selectedFiles.length} / {MAX_PROPOSAL_FILES} files &middot; PDF/PNG/JPEG ≤
+                      15 MB
+                    </span>
+                  </div>
+                  <p className="text-muted small mb-3">
+                    Upload your signed Activity Proposal Form (APF) and any required venue waivers
+                    first. Event Proposal Details below will fill in automatically from your
+                    document.
+                  </p>
+
+                  <input
+                    ref={replaceInputRef}
+                    type="file"
+                    accept=".pdf,image/png,image/jpeg"
+                    className="d-none"
+                    onChange={handleReplaceFileChange}
+                  />
+
+                  {selectedFiles.length < MAX_PROPOSAL_FILES && (
+                    <label
+                      className={`metis-dropzone d-block w-100 mb-3${
+                        isDragOver ? " border-primary bg-primary bg-opacity-10" : ""
+                      }`}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setIsDragOver(true);
+                      }}
+                      onDragLeave={() => setIsDragOver(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setIsDragOver(false);
+                        handleAddFiles(e.dataTransfer.files);
+                      }}
+                    >
+                      <i className="bi bi-cloud-arrow-up fs-3 text-primary d-block mb-1" />
+                      <div className="fw-semibold small">
+                        Drop or Browse Signed APF, Waivers, or Supporting Venue Documents
+                      </div>
+                      <div className="text-muted" style={{ fontSize: "0.75rem" }}>
+                        PDF, PNG, or JPEG up to 15 MB per file (max {MAX_PROPOSAL_FILES} files)
+                      </div>
+                      <input
+                        type="file"
+                        multiple
+                        accept=".pdf,image/png,image/jpeg"
+                        className="d-none"
+                        onChange={(e) => {
+                          handleAddFiles(e.target.files);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                  )}
+
+                  {selectedFiles.length > 0 && (
+                    <ul className="list-group mb-3">
+                      {selectedFiles.map((file, idx) => (
+                        <li
+                          key={`${file.name}-${idx}`}
+                          className="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2"
+                        >
+                          <div className="d-flex align-items-center gap-2 min-w-0">
+                            <i className="bi bi-file-earmark-pdf text-primary flex-shrink-0" />
+                            <div className="min-w-0">
+                              <div className="small fw-medium text-truncate">{file.name}</div>
+                              <div className="text-muted" style={{ fontSize: "0.75rem" }}>
+                                {formatFileSize(file.size)}{" "}
+                                {idx === 0 ? "· Primary Proposal Form" : "· Supporting Document"}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="d-flex gap-1 flex-shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleTriggerReplace(idx)}
+                              className="btn btn-sm btn-outline-secondary"
+                              disabled={extractingDocs}
+                            >
+                              Replace
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveFile(idx)}
+                              aria-label={`Remove ${file.name}`}
+                              className="btn btn-sm btn-outline-danger"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {extractingDocs && (
+                    <div
+                      role="status"
+                      className="alert alert-light border d-flex align-items-center gap-2 py-2 px-3 small mb-0"
+                    >
+                      <span
+                        className="spinner-border spinner-border-sm text-primary flex-shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>Reading uploaded document to auto-fill Event Proposal Details...</span>
+                    </div>
+                  )}
+
+                  {!extractingDocs && extractionStatus && (
+                    <div
+                      role="status"
+                      className={`alert ${
+                        extractionStatus.tone === "success"
+                          ? "alert-success"
+                          : extractionStatus.tone === "warning"
+                          ? "alert-warning"
+                          : "alert-light border"
+                      } py-2 px-3 small mb-0`}
+                    >
+                      <div className="d-flex flex-wrap align-items-start justify-content-between gap-2">
+                        <div className="d-flex align-items-start gap-2">
+                          <i
+                            className={`bi ${
+                              extractionStatus.tone === "success"
+                                ? "bi-check-circle"
+                                : extractionStatus.tone === "warning"
+                                ? "bi-exclamation-triangle"
+                                : "bi-info-circle"
+                            } mt-1 flex-shrink-0`}
+                            aria-hidden="true"
+                          />
+                          <div>
+                            <div className="fw-medium">{extractionStatus.message}</div>
+                            {extractionStatus.detail && (
+                              <div className="mt-1 opacity-75">{extractionStatus.detail}</div>
+                            )}
+                          </div>
+                        </div>
+                        {selectedFiles.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => void runDocumentAutoFill(selectedFiles, true)}
+                            className="btn btn-sm btn-outline-secondary bg-white flex-shrink-0"
+                          >
+                            <i className="bi bi-arrow-repeat me-1" aria-hidden="true" />
+                            Re-read Form
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {editingEvent &&
+                    selectedFiles.length === 0 &&
+                    existingCarriedFiles.length > 0 && (
+                      <div className="form-text">
+                        {existingCarriedFiles.length} previously uploaded file(s) will be preserved
+                        unless you upload replacements above.
+                      </div>
+                    )}
+                </div>
+
+                {/* STEP 2: EVENT PROPOSAL DETAILS (Auto-filled from Step 1, editable for review) */}
+                <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                  <div>
+                    <h3 className="h6 mb-0 fw-semibold">2. Event Proposal Details</h3>
+                    <div className="text-muted small">
+                      Review or edit the auto-filled event details below before submitting.
+                    </div>
+                  </div>
+                </div>
+
                 <div className="row g-3">
                   <div className="col-md-6">
                     <label htmlFor="prop-title" className="form-label">
@@ -907,97 +1242,6 @@ export function FacilitatorInterface({
                     />
                   </div>
 
-                  {/* UC-03 Document Upload / Remove / Replace */}
-                  <div className="col-12">
-                    <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                      <label className="form-label mb-0 fw-semibold">
-                        Clearance Documents <span className="text-danger">*</span>
-                      </label>
-                      <span className="badge bg-light text-secondary border">
-                        {selectedFiles.length} / {MAX_PROPOSAL_FILES} files &middot; PDF/PNG/JPEG ≤
-                        15 MB
-                      </span>
-                    </div>
-
-                    <input
-                      ref={replaceInputRef}
-                      type="file"
-                      accept=".pdf,image/png,image/jpeg"
-                      className="d-none"
-                      onChange={handleReplaceFileChange}
-                    />
-
-                    {selectedFiles.length < MAX_PROPOSAL_FILES && (
-                      <label className="metis-dropzone d-block w-100 mb-3">
-                        <i className="bi bi-cloud-arrow-up fs-3 text-primary d-block mb-1" />
-                        <div className="fw-semibold small">
-                          Upload Signed APF, Waivers, or Supporting Venue Documents
-                        </div>
-                        <div className="text-muted" style={{ fontSize: "0.75rem" }}>
-                          PDF, PNG, or JPEG up to 15 MB per file (max {MAX_PROPOSAL_FILES} files)
-                        </div>
-                        <input
-                          type="file"
-                          multiple
-                          accept=".pdf,image/png,image/jpeg"
-                          className="d-none"
-                          onChange={(e) => {
-                            handleAddFiles(e.target.files);
-                            e.target.value = "";
-                          }}
-                        />
-                      </label>
-                    )}
-
-                    {selectedFiles.length > 0 && (
-                      <ul className="list-group">
-                        {selectedFiles.map((file, idx) => (
-                          <li
-                            key={`${file.name}-${idx}`}
-                            className="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2"
-                          >
-                            <div className="d-flex align-items-center gap-2 min-w-0">
-                              <i className="bi bi-file-earmark-pdf text-primary flex-shrink-0" />
-                              <div className="min-w-0">
-                                <div className="small fw-medium text-truncate">{file.name}</div>
-                                <div className="text-muted" style={{ fontSize: "0.75rem" }}>
-                                  {formatFileSize(file.size)}{" "}
-                                  {idx === 0 ? "· Primary Proposal Form" : "· Supporting Document"}
-                                </div>
-                              </div>
-                            </div>
-                            <div className="d-flex gap-1 flex-shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => handleTriggerReplace(idx)}
-                                className="btn btn-sm btn-outline-secondary"
-                              >
-                                Replace
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveFile(idx)}
-                                aria-label={`Remove ${file.name}`}
-                                className="btn btn-sm btn-outline-danger"
-                              >
-                                Remove
-                              </button>
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-
-                    {editingEvent &&
-                      selectedFiles.length === 0 &&
-                      existingCarriedFiles.length > 0 && (
-                        <div className="form-text">
-                          {existingCarriedFiles.length} previously uploaded file(s) will be
-                          preserved unless you upload replacements above.
-                        </div>
-                      )}
-                  </div>
-
                   {formError && (
                     <div className="col-12">
                       <div role="alert" className="alert alert-danger py-2 px-3 small mb-0">
@@ -1065,6 +1309,13 @@ export function FacilitatorInterface({
               </div>
               <div className="card-body">
                 <ul className="list-unstyled d-flex flex-column gap-3 mb-0 small">
+                  <li className="d-flex gap-2">
+                    <i className="bi bi-check2-circle text-success flex-shrink-0 mt-1" />
+                    <span>
+                      <strong>Attach First for Auto-Fill:</strong> Uploading your signed APF
+                      automatically fills in the event details below for faster review.
+                    </span>
+                  </li>
                   <li className="d-flex gap-2">
                     <i className="bi bi-check2-circle text-success flex-shrink-0 mt-1" />
                     <span>

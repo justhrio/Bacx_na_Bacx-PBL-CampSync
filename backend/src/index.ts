@@ -47,6 +47,7 @@ app.get("/", (_req: Request, res: Response) => {
     emailProvider: getEmailProviderStatus().provider,
     endpoints: [
       "GET /api/health",
+      "POST /api/ai/extract-proposal",
       "POST /api/ai/prescreen",
       "POST /api/ai/triage",
       "POST /api/ai/surveys/generate",

@@ -50,6 +50,28 @@ function requireAiBackendUrl(): string {
 
 export type BudgetDeclaration = "with_budget" | "no_budget";
 
+export interface ProposalExtractionResult {
+  title: string | null;
+  organization: string | null;
+  eventDate: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  venue: string | null;
+  expectedAttendees: number | null;
+  budgetDeclaration: BudgetDeclaration | null;
+  hasExternalGuests: boolean | null;
+  description: string | null;
+  registrationLink: string | null;
+  documentDetected: string;
+  adviserSignatureDetected: boolean;
+  notes: string;
+  _meta?: {
+    modelUsed?: string;
+    source?: "extract-proposal" | "prescreen-fallback";
+    inspectedFiles?: Array<{ filename: string; mimeType: string }>;
+  };
+}
+
 export interface SignatureCheckResult {
   signaturesDetected: boolean;
   detectedSignatories: string[];
@@ -498,6 +520,320 @@ export async function fetchEventDocuments(
     console.error("[CampusSync API] Fetch event documents failed:", err);
     return null;
   }
+}
+
+const MONTH_NAME_MAP: Record<string, string> = {
+  jan: "01",
+  january: "01",
+  feb: "02",
+  february: "02",
+  mar: "03",
+  march: "03",
+  apr: "04",
+  april: "04",
+  may: "05",
+  jun: "06",
+  june: "06",
+  jul: "07",
+  july: "07",
+  aug: "08",
+  august: "08",
+  sep: "09",
+  sept: "09",
+  september: "09",
+  oct: "10",
+  october: "10",
+  nov: "11",
+  november: "11",
+  dec: "12",
+  december: "12",
+};
+
+function parseDateFromText(text: string): string | null {
+  const iso = text.match(/\b(20\d{2})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b/);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+
+  const mdyNamed = text.match(
+    /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s*[-–]\s*\d{1,2})?,?\s+(20\d{2})\b/i
+  );
+  if (mdyNamed) {
+    const mm = MONTH_NAME_MAP[mdyNamed[1].toLowerCase()];
+    if (mm) return `${mdyNamed[3]}-${mm}-${mdyNamed[2].padStart(2, "0")}`;
+  }
+
+  const dmyNamed = text.match(
+    /\b(\d{1,2})(?:st|nd|rd|th)?\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?,?\s+(20\d{2})\b/i
+  );
+  if (dmyNamed) {
+    const mm = MONTH_NAME_MAP[dmyNamed[2].toLowerCase()];
+    if (mm) return `${dmyNamed[3]}-${mm}-${dmyNamed[1].padStart(2, "0")}`;
+  }
+
+  const slash = text.match(/\b(0?[1-9]|1[0-2])\/(0?[1-9]|[12]\d|3[01])\/(20\d{2})\b/);
+  if (slash) {
+    return `${slash[3]}-${slash[1].padStart(2, "0")}-${slash[2].padStart(2, "0")}`;
+  }
+
+  return null;
+}
+
+function to24HourTime(hourRaw: number, minRaw: string, meridiem?: string): string | null {
+  let hour = hourRaw;
+  const min = Number(minRaw);
+  if (!Number.isFinite(hour) || !Number.isFinite(min) || min < 0 || min > 59) return null;
+  if (meridiem) {
+    const m = meridiem.toLowerCase().replace(/\./g, "");
+    if (hour < 1 || hour > 12) return null;
+    if (m === "pm" && hour < 12) hour += 12;
+    if (m === "am" && hour === 12) hour = 0;
+  } else if (hour < 0 || hour > 23) {
+    return null;
+  }
+  return `${String(hour).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+}
+
+function parseTimeRangeFromText(text: string): { startTime: string | null; endTime: string | null } {
+  const range12 = text.match(
+    /\b(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?\s*(?:-|–|—|to)\s*(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)\b/i
+  );
+  if (range12) {
+    const endMer = range12[6];
+    const startMer = range12[3] || endMer;
+    return {
+      startTime: to24HourTime(Number(range12[1]), range12[2] || "00", startMer),
+      endTime: to24HourTime(Number(range12[4]), range12[5] || "00", endMer),
+    };
+  }
+
+  const range24 = text.match(/\b([01]?\d|2[0-3]):([0-5]\d)\s*(?:-|–|—|to)\s*([01]?\d|2[0-3]):([0-5]\d)\b/i);
+  if (range24) {
+    return {
+      startTime: to24HourTime(Number(range24[1]), range24[2]),
+      endTime: to24HourTime(Number(range24[3]), range24[4]),
+    };
+  }
+
+  return { startTime: null, endTime: null };
+}
+
+function cleanExtractedFragment(val?: string | null): string | null {
+  if (!val) return null;
+  const cleaned = val
+    .replace(/^["'`\s*•-]+|["'`\s.,;]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned || cleaned.length < 2 || /^(n\/a|none|unknown|unspecified|null|tbd)$/i.test(cleaned)) {
+    return null;
+  }
+  return cleaned;
+}
+
+function deriveProposalExtractionFromPreScreen(
+  preScreen: PreScreenResult,
+  files: File[]
+): ProposalExtractionResult {
+  const highlights = preScreen.eventSummary?.keyHighlights || [];
+  const evidenceLines = (preScreen.checklistEvaluation || []).map((c) => c.evidence || "");
+  const inconsistencyLines = preScreen.inconsistencies || [];
+  const headline = preScreen.eventSummary?.headline || "";
+  const overview = preScreen.eventSummary?.overview || "";
+
+  const allLines = [...highlights, ...evidenceLines, ...inconsistencyLines, overview];
+  const corpus = [headline, ...allLines].filter(Boolean).join("\n");
+
+  // 1. Title & Organization
+  let title: string | null = null;
+  let organization: string | null = null;
+
+  for (const line of allLines) {
+    if (!title) {
+      const m = line.match(/(?:Activity\s+Title|Event\s+Title|Event|Title)\s*[:\-]\s*([^\n;|]+)/i);
+      if (m) {
+        const raw = m[1].trim();
+        const parenOrg = raw.match(/^(.+?)\s*\(([^()]{2,80})\)\s*$/);
+        if (parenOrg) {
+          title = cleanExtractedFragment(parenOrg[1]);
+          if (!organization) organization = cleanExtractedFragment(parenOrg[2]);
+        } else {
+          title = cleanExtractedFragment(raw);
+        }
+      }
+    }
+    if (!organization) {
+      const mOrg = line.match(
+        /(?:Lead\s+Organization|Organization|Organized\s+by|Hosted\s+by|Organizer|Org)\s*[:\-]\s*([^\n;|]+)/i
+      );
+      if (mOrg) {
+        organization = cleanExtractedFragment(mOrg[1]);
+      }
+    }
+  }
+
+  if (!title && headline) {
+    const parts = headline.split(/\s*(?:—|–|\s-\s|\||by\s)\s*/i);
+    title = cleanExtractedFragment(parts[0]);
+    if (!organization && parts[1]) {
+      organization = cleanExtractedFragment(parts[1]);
+    }
+  }
+
+  // 2. Date & Time
+  const eventDate = parseDateFromText(corpus);
+  const { startTime, endTime } = parseTimeRangeFromText(corpus);
+
+  // 3. Venue
+  let venue: string | null = null;
+  for (const line of allLines) {
+    const mVenue = line.match(
+      /(?:Venue(?:\s*(?:\/|&|and)\s*(?:Platform|Audience|Capacity))?|Location)\s*[:\-]\s*([^\n;|]+)/i
+    );
+    if (mVenue) {
+      const stripped = mVenue[1].replace(
+        /,\s*\d[\d,]*\s*(?:expected|projected|target)?\s*(?:attendees|participants|students).*$/i,
+        ""
+      );
+      venue = cleanExtractedFragment(stripped);
+      if (venue) break;
+    }
+  }
+  if (!venue) {
+    const knownVenue = corpus.match(
+      /\b(Multipurpose\s+Hall\s*\d*|MPH\s*\d*|APC\s+Auditorium|Auditorium|Gymnasium|Function\s+Room\s*\d*|Room\s+[A-Z0-9-]+|Microsoft\s+Teams|MS\s+Teams|Zoom)\b/i
+    );
+    if (knownVenue) venue = cleanExtractedFragment(knownVenue[1]);
+  }
+
+  // 4. Expected Attendees
+  let expectedAttendees: number | null = null;
+  const attLabeled = corpus.match(
+    /(?:Expected\s+Attendees|Projected\s+Participants|Target\s+(?:Attendees|Participants)|Participants|Attendees)\s*[:\-]?\s*(?:approx\.?\s*|about\s*|~)?(\d{1,5})\b/i
+  );
+  const attInline = corpus.match(/\b(\d{2,5})\s+(?:expected\s+|projected\s+)?(?:attendees|participants|students)\b/i);
+  const attVal = Number(attLabeled?.[1] || attInline?.[1] || 0);
+  if (Number.isFinite(attVal) && attVal > 0) {
+    expectedAttendees = Math.round(attVal);
+  }
+
+  // 5. External Guests
+  let hasExternalGuests: boolean | null = null;
+  if (/\b(?:no|without|zero)\s+external\s+(?:guests?|speakers?)\b/i.test(corpus)) {
+    hasExternalGuests = false;
+  } else if (
+    /\b(?:external\s+(?:guests?|speakers?|participants?|visitors?)|guest\s+speakers?|industry\s+(?:speakers?|mentors?|guests?)|non-apc)\b/i.test(
+      corpus
+    )
+  ) {
+    hasExternalGuests = true;
+  }
+
+  // 6. Budget Routing Declaration (routing metadata only)
+  let budgetDeclaration: BudgetDeclaration | null = null;
+  const rawFc = preScreen.formCompliance as Record<string, unknown> | undefined;
+  const conditionalText = (preScreen.formCompliance?.conditionalFormsTriggered || []).join(" ");
+  if (typeof rawFc?.budgetRequested === "boolean") {
+    budgetDeclaration = rawFc.budgetRequested ? "with_budget" : "no_budget";
+  } else if (
+    /\b(?:no[\s-]?budget|no\s+funding\s+requested|without\s+budget|php\s*0|₱\s*0)\b/i.test(corpus)
+  ) {
+    budgetDeclaration = "no_budget";
+  } else if (
+    /\b(?:with[\s-]?budget|requisition\s+form|requested\s+budget|estimated\s+budget|budget\s+allocation)\b/i.test(
+      `${corpus} ${conditionalText}`
+    )
+  ) {
+    budgetDeclaration = "with_budget";
+  }
+
+  // 7. Registration Link
+  const urlMatch = corpus.match(/https?:\/\/[^\s)>"']+/i);
+  const registrationLink =
+    urlMatch && !urlMatch[0].includes("supabase.co") ? urlMatch[0].replace(/[.,;]+$/, "") : null;
+
+  const missingSigs = preScreen.signatureCheck?.missingSignatureLines || [];
+  const adviserSignatureDetected =
+    preScreen.formCompliance?.adviserSignaturePresent !== undefined
+      ? Boolean(preScreen.formCompliance.adviserSignaturePresent)
+      : Boolean(
+          preScreen.signatureCheck?.signaturesDetected &&
+            !missingSigs.some((line) => /adviser/i.test(line))
+        );
+
+  const documentDetected = preScreen.formCompliance?.apfDetected
+    ? preScreen.formCompliance.apfFormVersion || "Activity Proposal Form (APF)"
+    : files[0]?.name || "Uploaded Document";
+
+  return {
+    title,
+    organization,
+    eventDate,
+    startTime,
+    endTime,
+    venue,
+    expectedAttendees,
+    budgetDeclaration,
+    hasExternalGuests,
+    description: cleanExtractedFragment(overview),
+    registrationLink,
+    documentDetected,
+    adviserSignatureDetected,
+    notes:
+      preScreen.verdictMessage ||
+      "Review the auto-filled event details below before submitting.",
+    _meta: {
+      modelUsed: preScreen._meta?.modelUsed,
+      source: "prescreen-fallback",
+      inspectedFiles: files.map((f) => ({ filename: f.name, mimeType: f.type })),
+    },
+  };
+}
+
+/**
+ * Extracts Event Proposal Details directly from Facilitator-uploaded PDF/PNG/JPEG attachments
+ * so the proposal form auto-fills automatically upon file selection (UC-03).
+ * Falls back transparently to /api/ai/prescreen if an older backend deployment does not yet expose /extract-proposal.
+ */
+export async function extractProposalFromDocuments(
+  files: File[],
+  signal?: AbortSignal
+): Promise<ProposalExtractionResult> {
+  if (!files.length) {
+    throw new Error("Please select at least one document to extract proposal details.");
+  }
+  const baseUrl = requireAiBackendUrl();
+  const endpoint = `${baseUrl}/api/ai/extract-proposal`;
+
+  const formData = new FormData();
+  files.forEach((file) => {
+    formData.append("documents", file);
+  });
+
+  const res = await safeFetch(
+    endpoint,
+    {
+      method: "POST",
+      body: formData,
+      signal,
+    },
+    26_000
+  );
+
+  if (res.status === 404) {
+    // Graceful compatibility fallback against backends that only expose /api/ai/prescreen
+    const preScreen = await runDocumentPreScreen({
+      files,
+      metadata: {},
+    });
+    return deriveProposalExtractionFromPreScreen(preScreen, files);
+  }
+
+  const parsed = await handleApiResponse<ProposalExtractionResult>(endpoint, res);
+  return {
+    ...parsed,
+    _meta: {
+      ...parsed._meta,
+      source: "extract-proposal",
+    },
+  };
 }
 
 export async function runDocumentPreScreen(params: {

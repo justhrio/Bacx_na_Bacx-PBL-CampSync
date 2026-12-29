@@ -1,6 +1,123 @@
 import { Type, type Schema } from "@google/genai";
 
 // ============================================================================
+// 0. Facilitator Document Auto-Fill Extraction (UC-03)
+//    Extracts event proposal form fields from uploaded APF/supporting PDFs/images.
+//    Budget field is routing classification ONLY ("with_budget" | "no_budget").
+// ============================================================================
+
+export interface ProposalExtractionResult {
+  title: string | null;
+  organization: string | null;
+  eventDate: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  venue: string | null;
+  expectedAttendees: number | null;
+  budgetDeclaration: "with_budget" | "no_budget" | null;
+  hasExternalGuests: boolean | null;
+  description: string | null;
+  registrationLink: string | null;
+  documentDetected: string;
+  adviserSignatureDetected: boolean;
+  notes: string;
+}
+
+export const proposalExtractionResponseSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    title: {
+      type: Type.STRING,
+      description:
+        "Exact Activity Title / Event Title found in the document, or empty string if not present.",
+    },
+    organization: {
+      type: Type.STRING,
+      description:
+        "Lead Organization Name found in the document, or empty string if not present.",
+    },
+    eventDate: {
+      type: Type.STRING,
+      description:
+        "Target event date normalized strictly to YYYY-MM-DD (if a date range is given, use the first/start date), or empty string if not present.",
+    },
+    startTime: {
+      type: Type.STRING,
+      description:
+        "Event start time normalized strictly to 24-hour HH:mm format (e.g. '09:00', '13:30'), or empty string if not present.",
+    },
+    endTime: {
+      type: Type.STRING,
+      description:
+        "Event end time normalized strictly to 24-hour HH:mm format (e.g. '17:00', '18:30'), or empty string if not present.",
+    },
+    venue: {
+      type: Type.STRING,
+      description:
+        "Event venue, room, hall, or online platform stated in the document, or empty string if not present.",
+    },
+    expectedAttendees: {
+      type: Type.INTEGER,
+      description:
+        "Projected / expected number of participants as a positive integer, or 0 if not stated.",
+    },
+    budgetDeclaration: {
+      type: Type.STRING,
+      enum: ["with_budget", "no_budget", "unknown"],
+      description:
+        "Routing classification ONLY: 'with_budget' if the APF indicates requested budget, expenses, funding, or checked With Budget; 'no_budget' if explicitly No Budget / PHP 0 / N/A; otherwise 'unknown'. Do NOT audit amounts.",
+    },
+    hasExternalGuests: {
+      type: Type.STRING,
+      enum: ["yes", "no", "unknown"],
+      description:
+        "'yes' if external speakers, guest lecturers, industry guests, or non-APC visitors are mentioned; 'no' if strictly internal APC participants; otherwise 'unknown'.",
+    },
+    description: {
+      type: Type.STRING,
+      description:
+        "Concise 2-4 sentence summary combining the Activity Description and key Objectives from the document (strictly non-financial), or empty string if not present.",
+    },
+    registrationLink: {
+      type: Type.STRING,
+      description:
+        "Event registration URL (http/https) if explicitly shown in the document, or empty string if none.",
+    },
+    documentDetected: {
+      type: Type.STRING,
+      description:
+        "Short label for the document detected (e.g. 'Activity Proposal Form (SAO-TEMP1)', 'Event Proposal Document', or 'Supporting Attachment').",
+    },
+    adviserSignatureDetected: {
+      type: Type.BOOLEAN,
+      description:
+        "True if a real handwritten/digital signature or stamp is visually present on the Acting Adviser ('Verified by / Org Adviser') line.",
+    },
+    notes: {
+      type: Type.STRING,
+      description:
+        "Brief 1-sentence helpful note for the facilitator (e.g. noting any unreadable fields or if the offline Acting Adviser signature appears unsigned). Never mention budget math.",
+    },
+  },
+  required: [
+    "title",
+    "organization",
+    "eventDate",
+    "startTime",
+    "endTime",
+    "venue",
+    "expectedAttendees",
+    "budgetDeclaration",
+    "hasExternalGuests",
+    "description",
+    "registrationLink",
+    "documentDetected",
+    "adviserSignatureDetected",
+    "notes",
+  ],
+};
+
+// ============================================================================
 // 1. Multimodal Document & Visual Signature Pre-Screening (UC-03 / UC-04)
 //    Strictly clearance compliance ONLY — ZERO budget/financial math auditing.
 // ============================================================================

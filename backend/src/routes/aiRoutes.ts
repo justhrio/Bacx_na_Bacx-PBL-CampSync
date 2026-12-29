@@ -9,6 +9,7 @@ import {
   type ApprovedEventEmailData,
   downloadFromDocumentUrl,
   downloadFromSupabaseStorage,
+  extractProposalFromDocuments,
   formatApprovedEventEmailDigest,
   generatePostEventSurvey,
   preScreenDocuments,
@@ -228,6 +229,61 @@ router.get("/events/:eventId/documents/:index", (req: Request, res: Response): v
   );
   res.send(doc.buffer);
 });
+
+/**
+ * POST /api/ai/extract-proposal
+ * Reads Facilitator-uploaded PDF/PNG/JPEG proposal attachments and extracts
+ * Event Proposal Details to auto-fill the submission form (UC-03).
+ */
+router.post(
+  "/extract-proposal",
+  upload.any(),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const uploadedFiles = Array.isArray(req.files) ? req.files : [];
+      const documents: DocumentInput[] = uploadedFiles.map((file) => ({
+        filename: file.originalname,
+        mimeType: file.mimetype === "image/jpg" ? "image/jpeg" : file.mimetype,
+        buffer: file.buffer,
+      }));
+
+      if (documents.length === 0) {
+        res.status(400).json({
+          error: "Please upload at least one PDF, PNG, or JPEG document to extract proposal details.",
+        });
+        return;
+      }
+
+      const { modelUsed, ...extracted } = await extractProposalFromDocuments(documents);
+
+      res.json({
+        ...extracted,
+        _meta: {
+          modelUsed,
+          inspectedFiles: documents.map((d) => ({
+            filename: d.filename,
+            mimeType: d.mimeType,
+          })),
+        },
+      });
+    } catch (err) {
+      const rawMessage = err instanceof Error ? err.message : "Could not read uploaded document.";
+      const isUpstreamBusy =
+        rawMessage.includes("503") ||
+        rawMessage.includes("UNAVAILABLE") ||
+        rawMessage.includes("high demand") ||
+        rawMessage.includes("429");
+      const friendlyMessage = isUpstreamBusy
+        ? "The document reader is experiencing high demand. Please retry in a moment or enter details manually."
+        : rawMessage.startsWith("{")
+        ? "Could not extract details from the uploaded document. You may enter them manually."
+        : rawMessage;
+      const statusCode = rawMessage.includes("GEMINI_API_KEY") || isUpstreamBusy ? 503 : 400;
+      console.error("[/api/ai/extract-proposal]", err);
+      res.status(statusCode).json({ error: friendlyMessage });
+    }
+  }
+);
 
 /**
  * POST /api/ai/prescreen
