@@ -833,8 +833,8 @@ export function FacilitatorInterface({
             </div>
           </div>
 
-          {/* 3. Asia Pacific College (APC) Sample School Calendar */}
-          <ApcSchoolCalendarCard events={events} />
+          {/* 3. Official Asia Pacific College (APC) School Calendar */}
+          <ApcSchoolCalendarCard />
 
           {/* 4. Proposal Clearance Pipeline */}
           <div className="card">
