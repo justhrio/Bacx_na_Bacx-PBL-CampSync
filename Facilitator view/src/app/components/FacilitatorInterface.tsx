@@ -29,6 +29,7 @@ import {
 } from "../../lib/portalData";
 import { MetisShell, type MetisNavItem } from "./MetisShell";
 import { MetisApexChart } from "./MetisApexChart";
+import { ApcSchoolCalendarCard } from "./ApcSchoolCalendarCard";
 
 export type FacilitatorUser = PortalUser;
 
@@ -185,8 +186,30 @@ export function FacilitatorInterface({
       })
       .subscribe();
 
+    // Refresh announcements on tab focus so new Admin posts appear immediately
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        void fetchAnnouncementsDesc().then((anns) => {
+          if (anns.length > 0) setAnnouncements(anns);
+        });
+      }
+    };
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+
+    const pollTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void fetchAnnouncementsDesc().then((anns) => {
+          if (anns.length > 0) setAnnouncements(anns);
+        });
+      }
+    }, 20_000);
+
     return () => {
       supabase.removeChannel(channel);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      window.clearInterval(pollTimer);
     };
   }, [currentUser?.organization]);
 
@@ -606,7 +629,7 @@ export function FacilitatorInterface({
   const pageMeta: Record<FacilitatorNav, { title: string; subtitle: string }> = {
     home: {
       title: `Welcome back, ${currentUser?.full_name || "Facilitator"}`,
-      subtitle: `${currentUser?.organization || "Student Organization"} · Clearance status, revisions & institutional announcements`,
+      subtitle: `${currentUser?.organization || "Student Organization"} · Institutional announcements, APC school calendar & clearance status`,
     },
     submit: {
       title: editingEvent
@@ -679,10 +702,70 @@ export function FacilitatorInterface({
         </div>
       }
     >
-      {/* ── TAB 1: HOME (METIS DASHBOARD + REVISIONS + UC-06 ANNOUNCEMENTS) ── */}
+      {/* ── TAB 1: HOME (ANNOUNCEMENTS FIRST + APC SCHOOL CALENDAR + KPIS + PIPELINE + REVISIONS) ── */}
       {activeNav === "home" && (
         <div className="d-flex flex-column gap-4">
-          {/* Metis 4-Column KPI Row */}
+          {/* 1. Institutional Announcements FIRST — Admin broadcasts appear right at the top */}
+          <div className="card">
+            <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <div className="d-flex align-items-center gap-2">
+                <i className="bi bi-megaphone text-primary" aria-hidden="true" />
+                <h2 className="h5 card-title mb-0">Institutional Announcements</h2>
+                <span className="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">
+                  {announcements.length} {announcements.length === 1 ? "Notice" : "Notices"}
+                </span>
+              </div>
+              <small className="text-muted">
+                Latest notices from Admin Coordinators &amp; Department Heads
+              </small>
+            </div>
+            <div className="card-body">
+              {announcements.length === 0 ? (
+                <div className="py-3 text-center text-muted small">
+                  No institutional announcements have been posted yet.
+                </div>
+              ) : (
+                <div className="d-flex flex-column gap-3">
+                  {/* Featured Latest Announcement */}
+                  {announcements[0] && (
+                    <div className="border border-primary-subtle rounded p-3 bg-primary bg-opacity-10">
+                      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                        <div className="d-flex align-items-center gap-2">
+                          <span className="badge bg-primary">Latest</span>
+                          <h3 className="h6 mb-0 fw-semibold text-body">
+                            {announcements[0].title}
+                          </h3>
+                        </div>
+                        <small className="text-muted fw-medium">
+                          {announcements[0].created_at}
+                        </small>
+                      </div>
+                      <p className="mb-0 small text-body">{announcements[0].content}</p>
+                    </div>
+                  )}
+
+                  {/* Additional Recent Announcements */}
+                  {announcements.length > 1 && (
+                    <div className="row g-3">
+                      {announcements.slice(1, 5).map((ann) => (
+                        <div className="col-md-6" key={ann.id}>
+                          <div className="border rounded p-3 bg-light h-100">
+                            <div className="d-flex justify-content-between align-items-start gap-2 mb-1">
+                              <div className="fw-semibold small text-body">{ann.title}</div>
+                              <small className="text-muted flex-shrink-0">{ann.created_at}</small>
+                            </div>
+                            <p className="mb-0 small text-muted">{ann.content}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* 2. Metis 4-Column KPI Row */}
           <div className="row g-3 g-lg-4">
             <div className="col-sm-6 col-xl-3">
               <div className="card stats-card">
@@ -750,56 +833,30 @@ export function FacilitatorInterface({
             </div>
           </div>
 
-          {/* Metis 8/4 Overview Row: ApexCharts Status Breakdown + Institutional Announcements */}
-          <div className="row g-4">
-            <div className="col-lg-8">
-              <div className="card h-100">
-                <div className="card-header d-flex justify-content-between align-items-center">
-                  <h2 className="h5 card-title mb-0">Proposal Clearance Pipeline</h2>
-                  <button
-                    type="button"
-                    onClick={() => setActiveNav("submitted")}
-                    className="btn btn-sm btn-outline-primary"
-                  >
-                    View All Proposals
-                  </button>
-                </div>
-                <div className="card-body">
-                  {events.length === 0 ? (
-                    <div className="py-5 text-center text-muted small">
-                      <i className="bi bi-bar-chart fs-2 d-block mb-2 opacity-50" />
-                      Submit your first event proposal to populate your clearance pipeline.
-                    </div>
-                  ) : (
-                    <MetisApexChart options={homeStatusChartOptions} height={280} />
-                  )}
-                </div>
-              </div>
-            </div>
+          {/* 3. Asia Pacific College (APC) Sample School Calendar */}
+          <ApcSchoolCalendarCard events={events} />
 
-            <div className="col-lg-4">
-              <div className="card card-fill-row h-100">
-                <div className="card-header d-flex justify-content-between align-items-center">
-                  <h2 className="h5 card-title mb-0">Institutional Announcements</h2>
-                  <span className="badge bg-light text-secondary border">Newest</span>
+          {/* 4. Proposal Clearance Pipeline */}
+          <div className="card">
+            <div className="card-header d-flex justify-content-between align-items-center">
+              <h2 className="h5 card-title mb-0">Proposal Clearance Pipeline</h2>
+              <button
+                type="button"
+                onClick={() => setActiveNav("submitted")}
+                className="btn btn-sm btn-outline-primary"
+              >
+                View All Proposals
+              </button>
+            </div>
+            <div className="card-body">
+              {events.length === 0 ? (
+                <div className="py-5 text-center text-muted small">
+                  <i className="bi bi-bar-chart fs-2 d-block mb-2 opacity-50" />
+                  Submit your first event proposal to populate your clearance pipeline.
                 </div>
-                <div className="card-body">
-                  <div className="activity-feed">
-                    {announcements.map((ann) => (
-                      <div className="activity-item" key={ann.id}>
-                        <div className="activity-icon">
-                          <i className="bi bi-megaphone" aria-hidden="true" />
-                        </div>
-                        <div className="activity-content">
-                          <p className="mb-1 fw-medium">{ann.title}</p>
-                          <p className="mb-1 small text-muted">{ann.content}</p>
-                          <small className="text-muted">{ann.created_at}</small>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
+              ) : (
+                <MetisApexChart options={homeStatusChartOptions} height={260} />
+              )}
             </div>
           </div>
 
