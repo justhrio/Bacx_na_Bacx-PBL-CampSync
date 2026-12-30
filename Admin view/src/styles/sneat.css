@@ -304,6 +304,8 @@ h6,
 .layout-wrapper.layout-menu-collapsed .layout-menu .menu-header,
 .layout-wrapper.layout-menu-collapsed .layout-menu .menu-label,
 .layout-wrapper.layout-menu-collapsed .layout-menu .menu-badge,
+.layout-wrapper.layout-menu-collapsed .layout-menu .menu-caret,
+.layout-wrapper.layout-menu-collapsed .layout-menu .menu-sub,
 .layout-wrapper.layout-menu-collapsed .layout-menu .menu-footer-text {
   display: none;
 }
@@ -426,6 +428,63 @@ h6,
   width: 0.25rem;
   border-radius: 0.375rem 0 0 0.375rem;
   background-color: #1b3b6f;
+}
+
+.menu-item.has-active-child > .menu-link {
+  color: #1b3b6f;
+  font-weight: 600;
+}
+
+.menu-link .menu-caret {
+  font-size: 1.05rem;
+  margin-left: auto;
+  color: #8592a3;
+  transition: transform 0.18s ease, color 0.15s ease;
+  flex-shrink: 0;
+}
+
+.menu-item.open > .menu-link .menu-caret {
+  transform: rotate(180deg);
+  color: #1b3b6f;
+}
+
+.menu-sub {
+  list-style: none;
+  margin: 0.125rem 0.625rem 0.35rem 1.85rem;
+  padding: 0.125rem 0 0.125rem 0.625rem;
+  border-left: 1px solid #e4e6e8;
+}
+
+.menu-sub-item {
+  margin: 0.1rem 0;
+}
+
+.menu-sub-link {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.45rem 0.65rem;
+  border: 0;
+  border-radius: 0.325rem;
+  background: transparent;
+  color: #566a7f;
+  font-size: 0.835rem;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.menu-sub-link:hover {
+  background-color: rgba(34, 48, 62, 0.05);
+  color: #384551;
+}
+
+.menu-sub-item.active > .menu-sub-link {
+  background-color: rgba(27, 59, 111, 0.1);
+  color: #1b3b6f;
+  font-weight: 600;
 }
 
 .layout-wrapper.layout-menu-collapsed .layout-menu .menu-link {
@@ -892,6 +951,57 @@ h6,
   overflow: auto;
   padding: 0.5rem;
   text-align: center;
+}
+
+@media (min-width: 992px) {
+  .cs-table-dropdown-safe {
+    overflow: visible;
+  }
+}
+
+.cs-action-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 1050;
+  min-width: 12.5rem;
+  background-color: #ffffff;
+  border: 1px solid #e4e6e8;
+  border-radius: 0.375rem;
+  box-shadow: 0 0.35rem 1.1rem rgba(34, 48, 62, 0.14);
+  padding: 0.35rem 0;
+  text-align: left;
+}
+
+.cs-action-menu.dropup {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+.cs-action-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.45rem 0.9rem;
+  border: 0;
+  background: transparent;
+  color: #384551;
+  font-size: 0.82rem;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.cs-action-menu-item:hover {
+  background-color: #f5f7fa;
+  color: #1b3b6f;
+}
+
+.cs-action-menu-divider {
+  height: 1px;
+  margin: 0.3rem 0;
+  background-color: #eceef1;
 }
 
 /* Stripe / Linear style right-side slide-over detail drawer */

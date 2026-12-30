@@ -280,7 +280,7 @@ export function CoordinatorInterface({
   const [engagementSortBy, setEngagementSortBy] = useState<"date" | "reach" | "rate">("date");
   const [expandedRecordEventId, setExpandedRecordEventId] = useState<number | null>(null);
 
-  // Surveys UC-05 + UC-07 + UC-08 state
+  // Surveys state
   const [surveyTargetEventId, setSurveyTargetEventId] = useState<number>(0);
   const [surveyCategory, setSurveyCategory] = useState("Academic Seminar / Workshop");
   const [surveyObjectives, setSurveyObjectives] = useState("");
@@ -288,6 +288,14 @@ export function CoordinatorInterface({
     "student",
     "faculty",
   ]);
+  const [surveyStatusFilter, setSurveyStatusFilter] = useState<
+    "all" | "active" | "closed" | "none"
+  >("all");
+  const [surveyBuilderOpen, setSurveyBuilderOpen] = useState(false);
+  const [inspectingSurveyEventId, setInspectingSurveyEventId] = useState<number | null>(null);
+  const [surveyDrawerTab, setSurveyDrawerTab] = useState<"summary" | "responses">("summary");
+  const [openSurveyMenuId, setOpenSurveyMenuId] = useState<number | null>(null);
+  const [audienceDropdownOpen, setAudienceDropdownOpen] = useState(false);
   const [generatingSurvey, setGeneratingSurvey] = useState(false);
   const [syndicatingEventId, setSyndicatingEventId] = useState<number | null>(null);
   const [surveyNotice, setSurveyNotice] = useState("");
@@ -297,7 +305,6 @@ export function CoordinatorInterface({
     () => aiLocalCache.getSurveyDrafts()
   );
   const [surveySaveMessage, setSurveySaveMessage] = useState("");
-  const [expandedFeedbackEventId, setExpandedFeedbackEventId] = useState<number | null>(null);
   const [analyzingEventId, setAnalyzingEventId] = useState<number | null>(null);
   const [feedbackError, setFeedbackError] = useState("");
   const [feedbackAnalysisMap, setFeedbackAnalysisMap] = useState<
@@ -305,6 +312,26 @@ export function CoordinatorInterface({
   >(() => aiLocalCache.getFeedbackAnalyses());
   const [previewDispatch, setPreviewDispatch] = useState<EmailDispatchRecord | null>(null);
   const [copiedSurveyEventId, setCopiedSurveyEventId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (openSurveyMenuId === null && !audienceDropdownOpen) return;
+    const onDocClick = () => {
+      setOpenSurveyMenuId(null);
+      setAudienceDropdownOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpenSurveyMenuId(null);
+        setAudienceDropdownOpen(false);
+      }
+    };
+    document.addEventListener("click", onDocClick);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("click", onDocClick);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openSurveyMenuId, audienceDropdownOpen]);
 
   const fetchAllData = async () => {
     setLoading(true);
@@ -1089,20 +1116,27 @@ export function CoordinatorInterface({
       section: "Clearance Workflow",
     },
     {
-      id: "surveys",
-      label: "Surveys",
-      icon: "bi-ui-checks",
-      section: "Governance & Analytics",
+      id: "surveys-analytics-group",
+      label: "Surveys & Analytics",
+      icon: "bi-graph-up",
+      section: "Insights & Outreach",
+      children: [
+        { id: "surveys", label: "Post-Event Surveys" },
+        { id: "engagement", label: "Engagement Analytics" },
+        {
+          id: "mailing",
+          label: "Mailing List",
+          badge: activeAliasesCount || undefined,
+          badgeVariant: "secondary",
+        },
+      ],
     },
     {
-      id: "mailing",
-      label: "Mailing List",
-      icon: "bi-envelope-at",
-      badge: activeAliasesCount || undefined,
-      badgeVariant: "secondary",
+      id: "accounts",
+      label: "Account Management",
+      icon: "bi-people",
+      section: "Administration",
     },
-    { id: "accounts", label: "Account Management", icon: "bi-people" },
-    { id: "engagement", label: "Engagement Analytics", icon: "bi-graph-up" },
   ];
 
   const pageMeta: Record<AdminNav, { title: string; subtitle: string }> = {
@@ -1116,7 +1150,7 @@ export function CoordinatorInterface({
     },
     surveys: {
       title: "Post-Event Surveys",
-      subtitle: "Questionnaires, public survey links, email dispatch, and response summaries",
+      subtitle: "Manage event questionnaires, public links, email dispatch, and attendee feedback",
     },
     mailing: {
       title: "Institutional Mailing List",
@@ -1134,14 +1168,16 @@ export function CoordinatorInterface({
 
   const searchEnabled =
     activeNav === "approvals" ||
+    activeNav === "surveys" ||
     activeNav === "mailing" ||
     activeNav === "accounts" ||
     activeNav === "engagement";
 
   const searchPlaceholderMap: Partial<Record<AdminNav, string>> = {
     approvals: "Search proposals, organizations, or venues...",
+    surveys: "Search event surveys or organizations...",
     mailing: "Search mailing list emails or departments...",
-    accounts: "Search facilitator name or student organization...",
+    accounts: "Search name, email, or organization...",
     engagement: "Search events or organizations...",
   };
 
@@ -1731,6 +1767,7 @@ export function CoordinatorInterface({
                         savedSurveyDrafts[String(selectedEvent.event_id)] ||
                         null
                     );
+                    setSurveyBuilderOpen(true);
                     setActiveNav("surveys");
                   }}
                 />
@@ -1934,620 +1971,1226 @@ export function CoordinatorInterface({
           </div>
         ))}
 
-      {activeNav === "surveys" && (
-        <div className="d-flex flex-column gap-4">
-          {/* Section A: Survey Builder & Auto-Push */}
-          <div className="card">
-            <div className="card-header">
-              <h2 className="h5 card-title mb-0">
-                <i className="bi bi-ui-checks me-2 text-primary" aria-hidden="true" />
-                Survey Builder &amp; Institutional Email Push
-              </h2>
+      {activeNav === "surveys" && (() => {
+        const eligibleSurveyEvents = events.filter(
+          (e) => normalizedStatus(e.status) !== "rejected"
+        );
+
+        const openBuilderForEvent = (ev?: EventRecord | null) => {
+          const target = ev ?? approvedEvents[0] ?? eligibleSurveyEvents[0] ?? null;
+          setSurveyError("");
+          setSurveyNotice("");
+          setSurveySaveMessage("");
+          if (target) {
+            setSurveyTargetEventId(target.event_id);
+            setSurveyObjectives(decodeProposalDescription(target.description).cleanDescription);
+            setActiveSurveyDraft(
+              target.ai_survey_draft || savedSurveyDrafts[String(target.event_id)] || null
+            );
+          }
+          setSurveyBuilderOpen(true);
+        };
+
+        const openInspectDrawer = (ev: EventRecord, tab: "summary" | "responses" = "summary") => {
+          setFeedbackError("");
+          setSurveyDrawerTab(tab);
+          setInspectingSurveyEventId(ev.event_id);
+        };
+
+        const activeSurveysCount = approvedEvents.filter(
+          (ev) => getEventPublishedSurvey(ev)?.isActive
+        ).length;
+        const closedSurveysCount = approvedEvents.filter((ev) => {
+          const p = getEventPublishedSurvey(ev);
+          return Boolean(p && !p.isActive);
+        }).length;
+        const uncreatedCount = approvedEvents.filter(
+          (ev) => !getEventPublishedSurvey(ev)
+        ).length;
+
+        const q = globalSearch.trim().toLowerCase();
+        const filteredSurveyEvents = approvedEvents.filter((ev) => {
+          const pub = getEventPublishedSurvey(ev);
+          if (surveyStatusFilter === "active" && !pub?.isActive) return false;
+          if (surveyStatusFilter === "closed" && (!pub || pub.isActive)) return false;
+          if (surveyStatusFilter === "none" && Boolean(pub)) return false;
+          if (!q) return true;
+          return (
+            ev.title.toLowerCase().includes(q) ||
+            (ev.organization || "").toLowerCase().includes(q) ||
+            (ev.venue || "").toLowerCase().includes(q)
+          );
+        });
+
+        const inspectedSurveyEvent =
+          inspectingSurveyEventId !== null
+            ? approvedEvents.find((e) => e.event_id === inspectingSurveyEventId) ?? null
+            : null;
+        const inspectedReportRow = inspectedSurveyEvent
+          ? reportsBundle?.rows.find((r) => r.eventId === inspectedSurveyEvent.event_id)
+          : null;
+        const inspectedResponses = inspectedReportRow?.responses || [];
+        const inspectedPublished = inspectedSurveyEvent
+          ? getEventPublishedSurvey(inspectedSurveyEvent)
+          : null;
+        const inspectedDispatch = inspectedSurveyEvent
+          ? getEventDispatch(inspectedSurveyEvent)
+          : null;
+        const inspectedAnalysis = inspectedSurveyEvent
+          ? inspectedSurveyEvent.ai_feedback_analysis ||
+            feedbackAnalysisMap[String(inspectedSurveyEvent.event_id)]
+          : null;
+
+        const builderTargetEvent =
+          events.find((e) => e.event_id === surveyTargetEventId) ??
+          approvedEvents[0] ??
+          eligibleSurveyEvents[0] ??
+          null;
+
+        const totalResponsesAll = approvedEvents.reduce((acc, ev) => {
+          const row = reportsBundle?.rows.find((r) => r.eventId === ev.event_id);
+          return acc + (row?.responses.length || 0);
+        }, 0);
+
+        return (
+          <div className="d-flex flex-column gap-4">
+            <div className="cs-metric-strip" aria-label="Survey summary">
+              <div className="cs-metric-cell">
+                <div className="cs-metric-label">Approved Events</div>
+                <div className="cs-metric-value">{approvedEvents.length}</div>
+                <div className="cs-metric-sub">Eligible for evaluation</div>
+              </div>
+              <div className="cs-metric-cell">
+                <div className="cs-metric-label">Active Surveys</div>
+                <div className="cs-metric-value text-success">{activeSurveysCount}</div>
+                <div className="cs-metric-sub">Accepting responses</div>
+              </div>
+              <div className="cs-metric-cell">
+                <div className="cs-metric-label">Total Responses</div>
+                <div className="cs-metric-value">{totalResponsesAll.toLocaleString()}</div>
+                <div className="cs-metric-sub">Submitted evaluations</div>
+              </div>
+              <div className="cs-metric-cell">
+                <div className="cs-metric-label">Mean Rating</div>
+                <div className="cs-metric-value">
+                  {reportsBundle?.kpis.overallMeanRating != null
+                    ? `${reportsBundle.kpis.overallMeanRating.toFixed(1)} / 5`
+                    : "—"}
+                </div>
+                <div className="cs-metric-sub">Across evaluated events</div>
+              </div>
             </div>
 
-            <div className="card-body d-flex flex-column gap-3">
-              <div className="row g-3">
-                <div className="col-md-6">
-                  <label htmlFor="survey-target" className="form-label">
-                    Target Event
-                  </label>
-                  <select
-                    id="survey-target"
-                    value={surveyTargetEventId || ""}
-                    onChange={(e) => {
-                      const nextId = Number(e.target.value);
-                      setSurveyTargetEventId(nextId);
-                      const found = events.find((ev) => ev.event_id === nextId);
-                      if (found) {
-                        setSurveyObjectives(
-                          decodeProposalDescription(found.description).cleanDescription
-                        );
-                        setActiveSurveyDraft(
-                          found.ai_survey_draft || savedSurveyDrafts[String(nextId)] || null
-                        );
-                      }
-                    }}
-                    className="form-select"
-                  >
-                    {events.filter((e) => normalizedStatus(e.status) !== "rejected").length ===
-                    0 ? (
-                      <option value="">No eligible events</option>
-                    ) : (
-                      events
-                        .filter((e) => normalizedStatus(e.status) !== "rejected")
-                        .map((ev) => (
-                          <option key={ev.event_id} value={ev.event_id}>
-                            {ev.title} ({ev.status})
-                          </option>
-                        ))
-                    )}
-                  </select>
-                </div>
-
-                <div className="col-md-6">
-                  <label htmlFor="survey-category" className="form-label">
-                    Event Category
-                  </label>
-                  <select
-                    id="survey-category"
-                    value={surveyCategory}
-                    onChange={(e) => setSurveyCategory(e.target.value)}
-                    className="form-select"
-                  >
-                    <option value="Academic Seminar / Workshop">Academic Seminar / Workshop</option>
-                    <option value="Hackathon / Technical Competition">
-                      Hackathon / Technical Competition
-                    </option>
-                    <option value="Student Orientation / Assembly">
-                      Student Orientation / Assembly
-                    </option>
-                    <option value="Cultural / Org Fair">Cultural / Org Fair</option>
-                    <option value="Community Outreach / Off-Campus">
-                      Community Outreach / Off-Campus
-                    </option>
-                  </select>
-                </div>
-
-                <div className="col-12">
-                  <label htmlFor="survey-objectives" className="form-label">
-                    Focus Objectives (Optional)
-                  </label>
-                  <textarea
-                    id="survey-objectives"
-                    rows={2}
-                    value={surveyObjectives}
-                    onChange={(e) => setSurveyObjectives(e.target.value)}
-                    placeholder="Optional objectives or areas to evaluate..."
-                    className="form-control"
-                  />
-                </div>
+            {surveyNotice && (
+              <div className="alert alert-success py-2 px-3 small d-flex align-items-center justify-content-between mb-0">
+                <span>{surveyNotice}</span>
+                <button
+                  type="button"
+                  className="btn-close btn-sm"
+                  onClick={() => setSurveyNotice("")}
+                  aria-label="Dismiss"
+                />
               </div>
+            )}
+            {surveyError && (
+              <div
+                role="alert"
+                className="alert alert-danger py-2 px-3 small d-flex align-items-center justify-content-between mb-0"
+              >
+                <span>{surveyError}</span>
+                <button
+                  type="button"
+                  className="btn-close btn-sm"
+                  onClick={() => setSurveyError("")}
+                  aria-label="Dismiss"
+                />
+              </div>
+            )}
 
-              {/* Target Distribution Audiences */}
-              <div className="p-3 bg-light border rounded d-flex flex-wrap align-items-center justify-content-between gap-3 small">
-                <div>
-                  <div className="fw-semibold">Target Distribution Audiences</div>
-                  <div className="text-muted">
-                    Approved events automatically BCC-dispatch to active matching mailing aliases.
-                  </div>
-                </div>
-                <div className="d-flex flex-wrap align-items-center gap-2">
-                  {(["student", "faculty", "staff", "all_campus"] as const).map((role) => {
-                    const checked = surveyTargetGroups.includes(role);
-                    const count = mailingRecipients.filter(
-                      (r) => r.is_active && r.role === role
-                    ).length;
+            <div className="card">
+              <div className="px-3 px-md-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div className="cs-tabs" role="tablist" aria-label="Filter surveys by status">
+                  {(
+                    [
+                      ["all", "All Events", approvedEvents.length],
+                      ["active", "Active", activeSurveysCount],
+                      ["closed", "Closed", closedSurveysCount],
+                      ["none", "Not Created", uncreatedCount],
+                    ] as const
+                  ).map(([key, label, count]) => {
+                    const active = surveyStatusFilter === key;
                     return (
-                      <label
-                        key={role}
-                        className={`btn btn-sm ${
-                          checked ? "btn-primary" : "btn-outline-secondary bg-white"
-                        }`}
+                      <button
+                        key={key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setSurveyStatusFilter(key)}
+                        className={`cs-tab-btn${active ? " active" : ""}`}
                       >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) =>
-                            setSurveyTargetGroups((prev) => {
-                              if (e.target.checked) return Array.from(new Set([...prev, role]));
-                              const next = prev.filter((item) => item !== role);
-                              return next.length > 0 ? next : prev;
-                            })
-                          }
-                          className="form-check-input me-1"
-                        />
-                        {formatRoleLabel(role)} ({count})
-                      </label>
+                        <span>{label}</span>
+                        <span className="cs-tab-count">{count}</span>
+                      </button>
                     );
                   })}
+                </div>
+
+                <div className="d-flex flex-wrap align-items-center gap-2 py-2">
                   <button
                     type="button"
-                    onClick={() => setActiveNav("mailing")}
-                    className="btn btn-sm btn-link text-decoration-none"
+                    disabled={eligibleSurveyEvents.length === 0}
+                    onClick={() => openBuilderForEvent()}
+                    className="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
                   >
-                    Manage Mailing List
+                    <i className="bx bx-plus fs-6" aria-hidden="true" />
+                    <span>Create Survey</span>
                   </button>
                 </div>
               </div>
 
-              <div className="d-flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={generatingSurvey || syndicatingEventId !== null}
-                  onClick={() => void handleGenerateSurveyAndAutoPush()}
-                  className="btn btn-primary btn-sm"
-                >
-                  {generatingSurvey ? (
-                    <>
-                      <span className="spinner-border spinner-border-sm me-1" />
-                      Generating Survey...
-                    </>
-                  ) : (
-                    <>
-                      <i className="bi bi-send me-1" aria-hidden="true" />
-                      Generate Survey &amp; Auto-Push Email
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setActiveSurveyDraft((prev) => ({
-                      surveyTitle: prev?.surveyTitle || "Post-Event Evaluation Survey",
-                      description:
-                        prev?.description ||
-                        "Please share your feedback to help improve future campus events.",
-                      questions: [
-                        ...(prev?.questions || []),
-                        {
-                          id: `q-${Date.now()}`,
-                          text: "New evaluation question",
-                          type: "rating_1_to_5",
-                          options: [],
-                          required: true,
-                        },
-                      ],
-                    }))
-                  }
-                  className="btn btn-outline-secondary btn-sm"
-                >
-                  <i className="bi bi-plus-lg me-1" aria-hidden="true" /> Add Custom Question
-                </button>
+              <div className="card-body p-0">
+                {filteredSurveyEvents.length === 0 ? (
+                  <div className="py-5 px-3 text-center">
+                    <div className="fw-semibold text-heading mb-1">
+                      {approvedEvents.length === 0
+                        ? "No approved events ready for surveys"
+                        : "No event surveys match this filter"}
+                    </div>
+                    <p className="small text-muted mb-3">
+                      {approvedEvents.length === 0
+                        ? "Approve an event proposal first to publish post-event surveys and collect feedback."
+                        : "Switch tabs or clear the search input to view other events."}
+                    </p>
+                    {approvedEvents.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSurveyStatusFilter("all");
+                          setGlobalSearch("");
+                        }}
+                        className="btn btn-sm btn-outline-secondary"
+                      >
+                        Reset Filters
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="table-responsive cs-table-dropdown-safe">
+                    <table className="table table-hover align-middle mb-0">
+                      <thead>
+                        <tr>
+                          <th className="ps-4">Event</th>
+                          <th>Survey Status</th>
+                          <th>Email Push</th>
+                          <th className="text-end">Responses</th>
+                          <th className="text-end">Rating</th>
+                          <th className="text-end pe-4">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredSurveyEvents.map((ev, rowIdx) => {
+                          const reportRow = reportsBundle?.rows.find(
+                            (r) => r.eventId === ev.event_id
+                          );
+                          const responsesCount = reportRow?.responses.length || 0;
+                          const avgRating =
+                            reportRow?.meanRating != null
+                              ? `${reportRow.meanRating.toFixed(1)} / 5`
+                              : "—";
+                          const evPublished = getEventPublishedSurvey(ev);
+                          const evDispatch = getEventDispatch(ev);
+                          const isSandbox =
+                            evDispatch?.delivery_provider === "sandbox" ||
+                            Boolean(evDispatch?.preview_url);
+                          const isMenuOpen = openSurveyMenuId === ev.event_id;
+                          const isNearBottom =
+                            filteredSurveyEvents.length > 2 &&
+                            rowIdx >= filteredSurveyEvents.length - 2;
+
+                          return (
+                            <tr
+                              key={ev.event_id}
+                              style={{ cursor: "pointer" }}
+                              onClick={() => openInspectDrawer(ev, "summary")}
+                            >
+                              <td className="ps-4">
+                                <div className="fw-semibold small text-heading">{ev.title}</div>
+                                <div className="text-muted" style={{ fontSize: "0.76rem" }}>
+                                  {ev.organization || "Student Organization"} &middot;{" "}
+                                  {formatEventDateDisplay(ev.event_date)}
+                                </div>
+                              </td>
+                              <td>
+                                {evPublished ? (
+                                  <span
+                                    className={`cs-status-tag ${
+                                      evPublished.isActive
+                                        ? "cs-status-approved"
+                                        : "cs-status-muted"
+                                    }`}
+                                  >
+                                    {evPublished.isActive ? "Active" : "Closed"}
+                                  </span>
+                                ) : (
+                                  <span className="cs-status-tag cs-status-muted">
+                                    Not Created
+                                  </span>
+                                )}
+                              </td>
+                              <td onClick={(e) => e.stopPropagation()}>
+                                {syndicatingEventId === ev.event_id ? (
+                                  <span className="cs-status-tag cs-status-pending">
+                                    Sending...
+                                  </span>
+                                ) : evDispatch?.status === "SENT" ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      evDispatch.email_html_preview
+                                        ? setPreviewDispatch(evDispatch)
+                                        : evDispatch.preview_url
+                                        ? window.open(
+                                            evDispatch.preview_url,
+                                            "_blank",
+                                            "noopener,noreferrer"
+                                          )
+                                        : undefined
+                                    }
+                                    className={`cs-status-tag ${
+                                      isSandbox ? "cs-status-revision" : "cs-status-approved"
+                                    }`}
+                                    style={{ cursor: "pointer" }}
+                                    title="Preview dispatched email"
+                                  >
+                                    {isSandbox ? "Sandbox" : "Dispatched"}
+                                  </button>
+                                ) : evDispatch?.status === "FAILED" ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleRetryEmailDispatch(ev, evDispatch)}
+                                    className="cs-status-tag cs-status-rejected"
+                                    style={{ cursor: "pointer" }}
+                                    title="Click to retry email push"
+                                  >
+                                    Failed · Retry
+                                  </button>
+                                ) : (
+                                  <span className="small text-muted">Pending</span>
+                                )}
+                              </td>
+                              <td className="text-end tabular-nums small fw-medium text-heading">
+                                {responsesCount}
+                              </td>
+                              <td className="text-end tabular-nums small text-body text-nowrap">
+                                {avgRating}
+                              </td>
+                              <td
+                                className="text-end pe-4"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <div className="d-inline-flex align-items-center gap-1 position-relative">
+                                  {evPublished ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => openInspectDrawer(ev, "summary")}
+                                      className="btn btn-sm btn-outline-secondary py-0 px-2"
+                                      style={{ fontSize: "0.78rem", height: 28 }}
+                                    >
+                                      View
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => openBuilderForEvent(ev)}
+                                      className="btn btn-sm btn-primary py-0 px-2"
+                                      style={{ fontSize: "0.78rem", height: 28 }}
+                                    >
+                                      Build
+                                    </button>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    aria-label={`More actions for ${ev.title}`}
+                                    aria-expanded={isMenuOpen}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setOpenSurveyMenuId(isMenuOpen ? null : ev.event_id);
+                                    }}
+                                    className="btn btn-sm btn-outline-secondary py-0 px-2"
+                                    style={{ height: 28 }}
+                                  >
+                                    <i className="bx bx-dots-vertical-rounded" aria-hidden="true" />
+                                  </button>
+
+                                  {isMenuOpen && (
+                                    <div
+                                      className={`cs-action-menu${isNearBottom ? " dropup" : ""}`}
+                                      role="menu"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="cs-action-menu-item"
+                                        onClick={() => {
+                                          setOpenSurveyMenuId(null);
+                                          openBuilderForEvent(ev);
+                                        }}
+                                      >
+                                        <i className="bx bx-edit-alt" aria-hidden="true" />
+                                        <span>
+                                          {evPublished ? "Edit Questionnaire" : "Create Survey"}
+                                        </span>
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="cs-action-menu-item"
+                                        onClick={() => {
+                                          setOpenSurveyMenuId(null);
+                                          openInspectDrawer(ev, "responses");
+                                        }}
+                                      >
+                                        <i className="bx bx-message-square-detail" aria-hidden="true" />
+                                        <span>Responses ({responsesCount})</span>
+                                      </button>
+
+                                      {evPublished && (
+                                        <>
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            className="cs-action-menu-item"
+                                            onClick={() => {
+                                              void handleCopySurveyLink(
+                                                ev.event_id,
+                                                evPublished.surveyUrl
+                                              );
+                                              setOpenSurveyMenuId(null);
+                                            }}
+                                          >
+                                            <i className="bx bx-copy" aria-hidden="true" />
+                                            <span>
+                                              {copiedSurveyEventId === ev.event_id
+                                                ? "Link Copied"
+                                                : "Copy Public Link"}
+                                            </span>
+                                          </button>
+                                          <a
+                                            role="menuitem"
+                                            href={evPublished.surveyUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="cs-action-menu-item"
+                                            onClick={() => setOpenSurveyMenuId(null)}
+                                          >
+                                            <i className="bx bx-link-external" aria-hidden="true" />
+                                            <span>Open Public Survey</span>
+                                          </a>
+                                        </>
+                                      )}
+
+                                      {evDispatch?.email_html_preview && (
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          className="cs-action-menu-item"
+                                          onClick={() => {
+                                            setOpenSurveyMenuId(null);
+                                            setPreviewDispatch(evDispatch);
+                                          }}
+                                        >
+                                          <i className="bx bx-envelope" aria-hidden="true" />
+                                          <span>Preview Dispatched Email</span>
+                                        </button>
+                                      )}
+
+                                      {evPublished && (
+                                        <>
+                                          <div className="cs-action-menu-divider" />
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            className="cs-action-menu-item"
+                                            onClick={() => {
+                                              setOpenSurveyMenuId(null);
+                                              void handleToggleSurveyActive(ev);
+                                            }}
+                                          >
+                                            <i
+                                              className={`bx ${
+                                                evPublished.isActive
+                                                  ? "bx-pause-circle"
+                                                  : "bx-play-circle"
+                                              }`}
+                                              aria-hidden="true"
+                                            />
+                                            <span>
+                                              {evPublished.isActive
+                                                ? "Close Survey"
+                                                : "Reopen Survey"}
+                                            </span>
+                                          </button>
+                                        </>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
+            </div>
 
-              {surveyNotice && <div className="alert alert-info mb-0 small">{surveyNotice}</div>}
-              {surveyError && (
-                <div role="alert" className="alert alert-danger mb-0 small">
-                  {surveyError}
-                </div>
-              )}
-
-              {/* Live Email Syndication Status Card */}
-              {(() => {
-                const targetEv =
-                  events.find((e) => e.event_id === surveyTargetEventId) ??
-                  approvedEvents[0] ??
-                  null;
-                if (!targetEv) return null;
-                const isApproved =
-                  normalizedStatus(targetEv.status) === "approved" ||
-                  normalizedStatus(targetEv.status) === "completed";
-                if (!isApproved) return null;
-                return (
-                  <EmailSyndicationStatusCard
-                    dispatch={getEventDispatch(targetEv)}
-                    surveyUrl={getEventPublishedSurvey(targetEv)?.surveyUrl}
-                    isSending={syndicatingEventId === targetEv.event_id}
-                    onPreview={(d) => setPreviewDispatch(d)}
-                    onRetry={() =>
-                      void handleRetryEmailDispatch(targetEv, getEventDispatch(targetEv))
-                    }
-                  />
-                );
-              })()}
-
-              {/* Editable Survey Questionnaire */}
-              {activeSurveyDraft && (
-                <div className="p-3 bg-light border rounded d-flex flex-column gap-3">
-                  <div className="row g-3">
-                    <div className="col-md-6">
-                      <label className="form-label small">Survey Title</label>
-                      <input
-                        value={activeSurveyDraft.surveyTitle}
-                        onChange={(e) =>
-                          setActiveSurveyDraft({
-                            ...activeSurveyDraft,
-                            surveyTitle: e.target.value,
-                          })
-                        }
-                        className="form-control form-control-sm"
-                      />
+            {surveyBuilderOpen && (
+              <div
+                className="cs-drawer-backdrop"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Survey Builder"
+                onClick={() => !generatingSurvey && setSurveyBuilderOpen(false)}
+              >
+                <div
+                  className="cs-drawer-panel"
+                  style={{ maxWidth: "42rem" }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="cs-drawer-header">
+                    <div>
+                      <h3 className="h6 fw-semibold mb-0">Survey Builder &amp; Email Dispatch</h3>
+                      {builderTargetEvent && (
+                        <div className="small text-muted">{builderTargetEvent.title}</div>
+                      )}
                     </div>
-                    <div className="col-md-6">
-                      <label className="form-label small">Respondent Instructions</label>
-                      <input
-                        value={activeSurveyDraft.description}
-                        onChange={(e) =>
-                          setActiveSurveyDraft({
-                            ...activeSurveyDraft,
-                            description: e.target.value,
-                          })
-                        }
-                        className="form-control form-control-sm"
-                      />
-                    </div>
+                    <button
+                      type="button"
+                      className="btn-close"
+                      disabled={generatingSurvey}
+                      onClick={() => setSurveyBuilderOpen(false)}
+                      aria-label="Close survey builder"
+                    />
                   </div>
 
-                  <div className="d-flex flex-column gap-2">
-                    <div className="small fw-semibold text-muted">
-                      Questions ({activeSurveyDraft.questions.length})
-                    </div>
-                    {activeSurveyDraft.questions.map((q, idx) => (
-                      <div key={q.id} className="p-2 px-3 bg-white border rounded d-flex flex-column gap-2">
-                        <div className="d-flex flex-wrap align-items-center gap-2">
-                          <span className="font-monospace small text-muted">Q{idx + 1}</span>
-                          <input
-                            value={q.text}
-                            onChange={(e) =>
-                              setActiveSurveyDraft({
-                                ...activeSurveyDraft,
-                                questions: activeSurveyDraft.questions.map((item) =>
-                                  item.id === q.id ? { ...item, text: e.target.value } : item
-                                ),
-                              })
+                  <div className="cs-drawer-body d-flex flex-column gap-4">
+                    <div className="row g-3">
+                      <div className="col-md-6">
+                        <label htmlFor="survey-target" className="form-label">
+                          Target Event
+                        </label>
+                        <select
+                          id="survey-target"
+                          value={surveyTargetEventId || ""}
+                          onChange={(e) => {
+                            const nextId = Number(e.target.value);
+                            setSurveyTargetEventId(nextId);
+                            const found = events.find((ev) => ev.event_id === nextId);
+                            if (found) {
+                              setSurveyObjectives(
+                                decodeProposalDescription(found.description).cleanDescription
+                              );
+                              setActiveSurveyDraft(
+                                found.ai_survey_draft || savedSurveyDrafts[String(nextId)] || null
+                              );
                             }
-                            className="form-control form-control-sm flex-grow-1"
-                            style={{ minWidth: 180 }}
-                          />
-                          <select
-                            value={q.type}
-                            onChange={(e) => {
-                              const nextType = e.target.value as GeneratedQuestionType;
-                              setActiveSurveyDraft({
-                                ...activeSurveyDraft,
-                                questions: activeSurveyDraft.questions.map((item) =>
-                                  item.id === q.id
-                                    ? {
-                                        ...item,
-                                        type: nextType,
-                                        options:
-                                          nextType === "multiple_choice" &&
-                                          item.options.length === 0
-                                            ? [
-                                                "Very Satisfied",
-                                                "Satisfied",
-                                                "Neutral",
-                                                "Needs Improvement",
-                                              ]
-                                            : nextType === "multiple_choice"
-                                            ? item.options
-                                            : [],
-                                      }
-                                    : item
-                                ),
-                              });
-                            }}
-                            className="form-select form-select-sm w-auto"
-                          >
-                            <option value="rating_1_to_5">1–5 Rating</option>
-                            <option value="multiple_choice">Multiple Choice</option>
-                            <option value="open_text">Open Text</option>
-                          </select>
-                          <div className="form-check mb-0">
-                            <input
-                              id={`req-${q.id}`}
-                              type="checkbox"
-                              checked={q.required}
-                              onChange={(e) =>
-                                setActiveSurveyDraft({
-                                  ...activeSurveyDraft,
-                                  questions: activeSurveyDraft.questions.map((item) =>
-                                    item.id === q.id
-                                      ? { ...item, required: e.target.checked }
-                                      : item
-                                  ),
-                                })
-                              }
-                              className="form-check-input"
-                            />
-                            <label htmlFor={`req-${q.id}`} className="form-check-label small">
-                              Required
-                            </label>
-                          </div>
+                          }}
+                          className="form-select form-select-sm"
+                        >
+                          {eligibleSurveyEvents.length === 0 ? (
+                            <option value="">No eligible events</option>
+                          ) : (
+                            eligibleSurveyEvents.map((ev) => (
+                              <option key={ev.event_id} value={ev.event_id}>
+                                {ev.title} ({ev.status})
+                              </option>
+                            ))
+                          )}
+                        </select>
+                      </div>
+
+                      <div className="col-md-6">
+                        <label htmlFor="survey-category" className="form-label">
+                          Event Category
+                        </label>
+                        <select
+                          id="survey-category"
+                          value={surveyCategory}
+                          onChange={(e) => setSurveyCategory(e.target.value)}
+                          className="form-select form-select-sm"
+                        >
+                          <option value="Academic Seminar / Workshop">
+                            Academic Seminar / Workshop
+                          </option>
+                          <option value="Hackathon / Technical Competition">
+                            Hackathon / Technical Competition
+                          </option>
+                          <option value="Student Orientation / Assembly">
+                            Student Orientation / Assembly
+                          </option>
+                          <option value="Cultural / Org Fair">Cultural / Org Fair</option>
+                          <option value="Community Outreach / Off-Campus">
+                            Community Outreach / Off-Campus
+                          </option>
+                        </select>
+                      </div>
+
+                      <div className="col-12">
+                        <label htmlFor="survey-objectives" className="form-label">
+                          Focus Objectives (Optional)
+                        </label>
+                        <textarea
+                          id="survey-objectives"
+                          rows={2}
+                          value={surveyObjectives}
+                          onChange={(e) => setSurveyObjectives(e.target.value)}
+                          placeholder="Optional areas or program outcomes to evaluate..."
+                          className="form-control form-control-sm"
+                        />
+                      </div>
+
+                      <div className="col-12">
+                        <div className="d-flex justify-content-between align-items-center mb-1">
+                          <label className="form-label mb-0">Email Distribution Audiences</label>
                           <button
                             type="button"
-                            aria-label={`Remove question ${idx + 1}`}
-                            onClick={() =>
-                              setActiveSurveyDraft({
-                                ...activeSurveyDraft,
-                                questions: activeSurveyDraft.questions.filter(
-                                  (item) => item.id !== q.id
-                                ),
-                              })
-                            }
-                            className="btn btn-sm btn-outline-danger"
+                            onClick={() => {
+                              setSurveyBuilderOpen(false);
+                              setActiveNav("mailing");
+                            }}
+                            className="btn btn-link btn-sm p-0 text-decoration-none small"
                           >
-                            <i className="bi bi-trash" />
+                            Manage Mailing List
                           </button>
                         </div>
+                        <div className="position-relative">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setAudienceDropdownOpen((prev) => !prev);
+                            }}
+                            className="form-select form-select-sm text-start d-flex justify-content-between align-items-center"
+                          >
+                            <span className="text-truncate">
+                              {surveyTargetGroups.map((r) => formatRoleLabel(r)).join(", ")}
+                            </span>
+                          </button>
+                          {audienceDropdownOpen && (
+                            <div
+                              className="position-absolute start-0 end-0 mt-1 bg-white border rounded shadow-sm p-2 d-flex flex-column gap-1"
+                              style={{ zIndex: 1060 }}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {(["student", "faculty", "staff", "all_campus"] as const).map(
+                                (role) => {
+                                  const checked = surveyTargetGroups.includes(role);
+                                  const count = mailingRecipients.filter(
+                                    (r) => r.is_active && r.role === role
+                                  ).length;
+                                  return (
+                                    <label
+                                      key={role}
+                                      className="d-flex align-items-center justify-content-between px-2 py-1 rounded small"
+                                      style={{ cursor: "pointer" }}
+                                    >
+                                      <span className="d-flex align-items-center gap-2">
+                                        <input
+                                          type="checkbox"
+                                          checked={checked}
+                                          onChange={(e) =>
+                                            setSurveyTargetGroups((prev) => {
+                                              if (e.target.checked) {
+                                                return Array.from(new Set([...prev, role]));
+                                              }
+                                              const next = prev.filter((item) => item !== role);
+                                              return next.length > 0 ? next : prev;
+                                            })
+                                          }
+                                          className="form-check-input m-0"
+                                        />
+                                        <span>{formatRoleLabel(role)}</span>
+                                      </span>
+                                      <span className="text-muted tabular-nums">
+                                        {count} active
+                                      </span>
+                                    </label>
+                                  );
+                                }
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
 
-                        {q.type === "multiple_choice" && (
-                          <div>
-                            <label className="form-label mb-1 text-muted" style={{ fontSize: "0.75rem" }}>
-                              Options (comma-separated)
-                            </label>
+                    <div className="d-flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={generatingSurvey || syndicatingEventId !== null}
+                        onClick={() => void handleGenerateSurveyAndAutoPush()}
+                        className="btn btn-primary btn-sm"
+                      >
+                        {generatingSurvey ? (
+                          <>
+                            <span className="spinner-border spinner-border-sm me-1" />
+                            Generating &amp; Publishing...
+                          </>
+                        ) : (
+                          "Generate Survey & Push Email"
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveSurveyDraft((prev) => ({
+                            surveyTitle:
+                              prev?.surveyTitle ||
+                              `${builderTargetEvent?.title || "Event"} Evaluation`,
+                            description:
+                              prev?.description ||
+                              "Share your feedback to help improve future campus events.",
+                            questions: [
+                              ...(prev?.questions || []),
+                              {
+                                id: `q-${Date.now()}`,
+                                text: "New evaluation question",
+                                type: "rating_1_to_5",
+                                options: [],
+                                required: true,
+                              },
+                            ],
+                          }))
+                        }
+                        className="btn btn-outline-secondary btn-sm"
+                      >
+                        + Add Question
+                      </button>
+                    </div>
+
+                    {activeSurveyDraft && (
+                      <div className="border-top pt-3 d-flex flex-column gap-3">
+                        <div className="row g-2">
+                          <div className="col-md-6">
+                            <label className="form-label small">Survey Title</label>
                             <input
-                              value={q.options.join(", ")}
+                              value={activeSurveyDraft.surveyTitle}
                               onChange={(e) =>
                                 setActiveSurveyDraft({
                                   ...activeSurveyDraft,
-                                  questions: activeSurveyDraft.questions.map((item) =>
-                                    item.id === q.id
-                                      ? {
-                                          ...item,
-                                          options: e.target.value
-                                            .split(",")
-                                            .map((s) => s.trim())
-                                            .filter(Boolean),
-                                        }
-                                      : item
-                                  ),
+                                  surveyTitle: e.target.value,
                                 })
                               }
                               className="form-control form-control-sm"
                             />
                           </div>
-                        )}
+                          <div className="col-md-6">
+                            <label className="form-label small">Instructions</label>
+                            <input
+                              value={activeSurveyDraft.description}
+                              onChange={(e) =>
+                                setActiveSurveyDraft({
+                                  ...activeSurveyDraft,
+                                  description: e.target.value,
+                                })
+                              }
+                              className="form-control form-control-sm"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="d-flex flex-column gap-2">
+                          <div className="small fw-semibold text-heading">
+                            Questions ({activeSurveyDraft.questions.length})
+                          </div>
+                          {activeSurveyDraft.questions.map((q, idx) => (
+                            <div
+                              key={q.id}
+                              className="p-2 px-3 bg-light border rounded d-flex flex-column gap-2"
+                            >
+                              <div className="d-flex flex-wrap align-items-center gap-2">
+                                <span className="font-monospace small text-muted">Q{idx + 1}</span>
+                                <input
+                                  value={q.text}
+                                  onChange={(e) =>
+                                    setActiveSurveyDraft({
+                                      ...activeSurveyDraft,
+                                      questions: activeSurveyDraft.questions.map((item) =>
+                                        item.id === q.id
+                                          ? { ...item, text: e.target.value }
+                                          : item
+                                      ),
+                                    })
+                                  }
+                                  className="form-control form-control-sm flex-grow-1 bg-white"
+                                  style={{ minWidth: 170 }}
+                                />
+                                <select
+                                  value={q.type}
+                                  onChange={(e) => {
+                                    const nextType = e.target.value as GeneratedQuestionType;
+                                    setActiveSurveyDraft({
+                                      ...activeSurveyDraft,
+                                      questions: activeSurveyDraft.questions.map((item) =>
+                                        item.id === q.id
+                                          ? {
+                                              ...item,
+                                              type: nextType,
+                                              options:
+                                                nextType === "multiple_choice" &&
+                                                item.options.length === 0
+                                                  ? [
+                                                      "Very Satisfied",
+                                                      "Satisfied",
+                                                      "Neutral",
+                                                      "Needs Improvement",
+                                                    ]
+                                                  : nextType === "multiple_choice"
+                                                  ? item.options
+                                                  : [],
+                                            }
+                                          : item
+                                      ),
+                                    });
+                                  }}
+                                  className="form-select form-select-sm w-auto bg-white"
+                                >
+                                  <option value="rating_1_to_5">1–5 Rating</option>
+                                  <option value="multiple_choice">Multiple Choice</option>
+                                  <option value="open_text">Open Text</option>
+                                </select>
+                                <div className="form-check mb-0">
+                                  <input
+                                    id={`req-${q.id}`}
+                                    type="checkbox"
+                                    checked={q.required}
+                                    onChange={(e) =>
+                                      setActiveSurveyDraft({
+                                        ...activeSurveyDraft,
+                                        questions: activeSurveyDraft.questions.map((item) =>
+                                          item.id === q.id
+                                            ? { ...item, required: e.target.checked }
+                                            : item
+                                        ),
+                                      })
+                                    }
+                                    className="form-check-input"
+                                  />
+                                  <label htmlFor={`req-${q.id}`} className="form-check-label small">
+                                    Req
+                                  </label>
+                                </div>
+                                <button
+                                  type="button"
+                                  aria-label={`Remove question ${idx + 1}`}
+                                  onClick={() =>
+                                    setActiveSurveyDraft({
+                                      ...activeSurveyDraft,
+                                      questions: activeSurveyDraft.questions.filter(
+                                        (item) => item.id !== q.id
+                                      ),
+                                    })
+                                  }
+                                  className="btn btn-sm btn-outline-danger py-0 px-2"
+                                  style={{ height: 28 }}
+                                >
+                                  <i className="bx bx-trash" aria-hidden="true" />
+                                </button>
+                              </div>
+
+                              {q.type === "multiple_choice" && (
+                                <input
+                                  value={q.options.join(", ")}
+                                  onChange={(e) =>
+                                    setActiveSurveyDraft({
+                                      ...activeSurveyDraft,
+                                      questions: activeSurveyDraft.questions.map((item) =>
+                                        item.id === q.id
+                                          ? {
+                                              ...item,
+                                              options: e.target.value
+                                                .split(",")
+                                                .map((s) => s.trim())
+                                                .filter(Boolean),
+                                            }
+                                          : item
+                                      ),
+                                    })
+                                  }
+                                  placeholder="Comma-separated choices"
+                                  className="form-control form-control-sm bg-white"
+                                />
+                              )}
+                            </div>
+                          ))}
+                        </div>
                       </div>
-                    ))}
+                    )}
                   </div>
 
-                  <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top">
-                    <span className="small text-success fw-medium">{surveySaveMessage}</span>
+                  <div className="cs-drawer-footer">
+                    {surveySaveMessage && (
+                      <span className="small text-success fw-medium me-auto">
+                        {surveySaveMessage}
+                      </span>
+                    )}
                     <button
                       type="button"
-                      onClick={() => void handleSaveSurveyDraft()}
-                      className="btn btn-success btn-sm ms-auto"
+                      onClick={() => setSurveyBuilderOpen(false)}
+                      className="btn btn-sm btn-outline-secondary"
                     >
-                      <i className="bi bi-save me-1" /> Save Survey Questionnaire
+                      Close
+                    </button>
+                    {activeSurveyDraft && (
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveSurveyDraft()}
+                        className="btn btn-sm btn-primary"
+                      >
+                        Save Questionnaire
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {inspectedSurveyEvent && (
+              <div
+                className="cs-drawer-backdrop"
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Survey details for ${inspectedSurveyEvent.title}`}
+                onClick={() => setInspectingSurveyEventId(null)}
+              >
+                <div
+                  className="cs-drawer-panel"
+                  style={{ maxWidth: "40rem" }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="cs-drawer-header">
+                    <div className="min-w-0">
+                      <h3 className="h6 fw-semibold mb-0 text-truncate">
+                        {inspectedSurveyEvent.title}
+                      </h3>
+                      <div className="small text-muted">
+                        {inspectedSurveyEvent.organization || "Student Organization"} &middot;{" "}
+                        {formatEventDateDisplay(inspectedSurveyEvent.event_date)}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-close"
+                      onClick={() => setInspectingSurveyEventId(null)}
+                      aria-label="Close survey details"
+                    />
+                  </div>
+
+                  <div className="px-4 border-bottom d-flex align-items-center justify-content-between">
+                    <div className="cs-tabs" role="tablist">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={surveyDrawerTab === "summary"}
+                        onClick={() => setSurveyDrawerTab("summary")}
+                        className={`cs-tab-btn${surveyDrawerTab === "summary" ? " active" : ""}`}
+                      >
+                        Overview &amp; Summary
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={surveyDrawerTab === "responses"}
+                        onClick={() => setSurveyDrawerTab("responses")}
+                        className={`cs-tab-btn${
+                          surveyDrawerTab === "responses" ? " active" : ""
+                        }`}
+                      >
+                        <span>Responses</span>
+                        <span className="cs-tab-count">{inspectedResponses.length}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="cs-drawer-body d-flex flex-column gap-4 small">
+                    {feedbackError && (
+                      <div role="alert" className="alert alert-warning py-2 px-3 mb-0">
+                        {feedbackError}
+                      </div>
+                    )}
+
+                    {surveyDrawerTab === "summary" ? (
+                      <>
+                        <div className="border rounded overflow-hidden">
+                          <div className="row g-0">
+                            <div className="col-4 p-3 border-end">
+                              <div className="text-muted mb-1">Responses</div>
+                              <div className="fw-semibold text-heading tabular-nums">
+                                {inspectedResponses.length}
+                              </div>
+                            </div>
+                            <div className="col-4 p-3 border-end">
+                              <div className="text-muted mb-1">Mean Rating</div>
+                              <div className="fw-semibold text-heading tabular-nums">
+                                {inspectedReportRow?.meanRating != null
+                                  ? `${inspectedReportRow.meanRating.toFixed(1)} / 5`
+                                  : "—"}
+                              </div>
+                            </div>
+                            <div className="col-4 p-3">
+                              <div className="text-muted mb-1">Survey State</div>
+                              <div>
+                                {inspectedPublished ? (
+                                  <span
+                                    className={`cs-status-tag ${
+                                      inspectedPublished.isActive
+                                        ? "cs-status-approved"
+                                        : "cs-status-muted"
+                                    }`}
+                                  >
+                                    {inspectedPublished.isActive ? "Active" : "Closed"}
+                                  </span>
+                                ) : (
+                                  <span className="cs-status-tag cs-status-muted">
+                                    Not Created
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {inspectedPublished ? (
+                          <div className="border rounded p-3 bg-light d-flex flex-column gap-2">
+                            <div className="d-flex justify-content-between align-items-center gap-2">
+                              <span className="fw-semibold text-heading">Public Survey Link</span>
+                              <div className="d-flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleCopySurveyLink(
+                                      inspectedSurveyEvent.event_id,
+                                      inspectedPublished.surveyUrl
+                                    )
+                                  }
+                                  className="btn btn-sm btn-outline-secondary py-0 px-2"
+                                  style={{ fontSize: "0.78rem", height: 26 }}
+                                >
+                                  {copiedSurveyEventId === inspectedSurveyEvent.event_id
+                                    ? "Copied"
+                                    : "Copy"}
+                                </button>
+                                <a
+                                  href={inspectedPublished.surveyUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="btn btn-sm btn-outline-primary py-0 px-2"
+                                  style={{ fontSize: "0.78rem", height: 26, lineHeight: "24px" }}
+                                >
+                                  Open
+                                </a>
+                              </div>
+                            </div>
+                            <div className="font-monospace text-muted text-break" style={{ fontSize: "0.76rem" }}>
+                              {inspectedPublished.surveyUrl}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="border rounded p-3 bg-light d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <span className="text-muted">
+                              No post-event survey published for this event yet.
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setInspectingSurveyEventId(null);
+                                openBuilderForEvent(inspectedSurveyEvent);
+                              }}
+                              className="btn btn-sm btn-primary"
+                            >
+                              Create Survey
+                            </button>
+                          </div>
+                        )}
+
+                        <div className="border rounded p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                          <div>
+                            <div className="fw-semibold text-heading">Email Announcement</div>
+                            <div className="text-muted">
+                              {inspectedDispatch?.status === "SENT"
+                                ? `Dispatched to ${inspectedDispatch.recipient_count} list${
+                                    inspectedDispatch.recipient_count === 1 ? "" : "s"
+                                  }`
+                                : inspectedDispatch?.status === "FAILED"
+                                ? inspectedDispatch.error_message || "Email dispatch failed"
+                                : "Awaiting survey publication"}
+                            </div>
+                          </div>
+                          <div className="d-flex gap-2">
+                            {inspectedDispatch?.email_html_preview && (
+                              <button
+                                type="button"
+                                onClick={() => setPreviewDispatch(inspectedDispatch)}
+                                className="btn btn-sm btn-outline-secondary"
+                              >
+                                Preview Email
+                              </button>
+                            )}
+                            {inspectedDispatch?.status === "FAILED" && (
+                              <button
+                                type="button"
+                                disabled={syndicatingEventId === inspectedSurveyEvent.event_id}
+                                onClick={() =>
+                                  void handleRetryEmailDispatch(
+                                    inspectedSurveyEvent,
+                                    inspectedDispatch
+                                  )
+                                }
+                                className="btn btn-sm btn-danger"
+                              >
+                                Retry
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="d-flex flex-column gap-3">
+                          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <span className="fw-semibold text-heading">Feedback Summary</span>
+                            <button
+                              type="button"
+                              disabled={analyzingEventId === inspectedSurveyEvent.event_id}
+                              onClick={() => void handleAnalyzeEventFeedback(inspectedSurveyEvent)}
+                              className="btn btn-sm btn-primary"
+                            >
+                              {analyzingEventId === inspectedSurveyEvent.event_id
+                                ? "Analyzing..."
+                                : inspectedAnalysis
+                                ? "Refresh Summary"
+                                : "Analyze Feedback"}
+                            </button>
+                          </div>
+
+                          {inspectedAnalysis ? (
+                            <div className="border rounded p-3 bg-light d-flex flex-column gap-3">
+                              <div className="d-flex justify-content-between align-items-center gap-2">
+                                <span className="fw-semibold text-heading">Overall Sentiment</span>
+                                <span
+                                  className={`cs-status-tag ${
+                                    inspectedAnalysis.overallSentiment === "Positive"
+                                      ? "cs-status-approved"
+                                      : inspectedAnalysis.overallSentiment === "Mixed"
+                                      ? "cs-status-revision"
+                                      : "cs-status-rejected"
+                                  }`}
+                                >
+                                  {inspectedAnalysis.overallSentiment} ·{" "}
+                                  {inspectedAnalysis.sentimentScore}/100
+                                </span>
+                              </div>
+                              <p className="mb-0 text-body">{inspectedAnalysis.executiveSummary}</p>
+                              <div className="d-flex flex-column gap-2">
+                                <div className="bg-white border rounded p-3">
+                                  <div className="fw-semibold text-success mb-1">Key Strengths</div>
+                                  <ul className="ps-3 mb-0 text-muted">
+                                    {inspectedAnalysis.keyStrengths.map((s, idx) => (
+                                      <li key={idx}>{s}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+                                <div className="bg-white border rounded p-3">
+                                  <div className="fw-semibold text-warning-emphasis mb-1">
+                                    Areas for Improvement
+                                  </div>
+                                  <ul className="ps-3 mb-0 text-muted">
+                                    {inspectedAnalysis.areasForImprovement.map((s, idx) => (
+                                      <li key={idx}>{s}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+                                <div className="bg-white border rounded p-3">
+                                  <div className="fw-semibold text-primary mb-1">
+                                    Recommendations
+                                  </div>
+                                  <ul className="ps-3 mb-0 text-muted">
+                                    {inspectedAnalysis.actionableRecommendations.map((s, idx) => (
+                                      <li key={idx}>{s}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="border rounded p-3 bg-light text-muted">
+                              {inspectedResponses.length > 0
+                                ? "Click Analyze Feedback to summarize strengths and recommendations from submitted responses."
+                                : "No attendee responses submitted yet."}
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    ) : inspectedResponses.length === 0 ? (
+                      <div className="border rounded p-4 text-center text-muted bg-light">
+                        No attendee responses have been submitted for this event yet.
+                      </div>
+                    ) : (
+                      <div className="border rounded overflow-hidden">
+                        {inspectedResponses.map((r, i) => (
+                          <div
+                            key={r.id || i}
+                            className={`p-3 bg-white d-flex justify-content-between align-items-start gap-3${
+                              i > 0 ? " border-top" : ""
+                            }`}
+                          >
+                            <div className="text-body">{r.comment || "No comment left."}</div>
+                            <span className="cs-status-tag cs-status-pending tabular-nums flex-shrink-0">
+                              {r.rating ?? "—"} / 5
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="cs-drawer-footer">
+                    {inspectedPublished && (
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleSurveyActive(inspectedSurveyEvent)}
+                        className="btn btn-sm btn-outline-secondary me-auto"
+                      >
+                        {inspectedPublished.isActive ? "Close Survey" : "Reopen Survey"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInspectingSurveyEventId(null);
+                        openBuilderForEvent(inspectedSurveyEvent);
+                      }}
+                      className="btn btn-sm btn-outline-primary"
+                    >
+                      Edit Questionnaire
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInspectingSurveyEventId(null)}
+                      className="btn btn-sm btn-outline-secondary"
+                    >
+                      Close
                     </button>
                   </div>
                 </div>
-              )}
-            </div>
-          </div>
-
-          {/* Section B: Approved Event Surveys & Live Feedback Diagnostics */}
-          <div className="d-flex flex-column gap-3">
-            <div className="d-flex justify-content-between align-items-center">
-              <h2 className="h5 mb-0">Event Surveys &amp; Feedback Diagnostics</h2>
-              <span className="small text-muted">
-                {approvedEvents.length} approved event{approvedEvents.length === 1 ? "" : "s"}
-              </span>
-            </div>
-
-            {feedbackError && (
-              <div role="alert" className="alert alert-warning mb-0 small">
-                {feedbackError}
               </div>
             )}
-
-            {approvedEvents.length === 0 ? (
-              <div className="card">
-                <div className="card-body py-5 text-center text-muted small">
-                  Approve an event proposal to publish surveys and analyze attendee feedback.
-                </div>
-              </div>
-            ) : (
-              approvedEvents.map((ev) => {
-                const reportRow = reportsBundle?.rows.find((r) => r.eventId === ev.event_id);
-                const responses = reportRow?.responses || [];
-                const avgRating =
-                  reportRow?.meanRating != null ? reportRow.meanRating.toFixed(1) : "–";
-                const analysis =
-                  ev.ai_feedback_analysis || feedbackAnalysisMap[String(ev.event_id)];
-                const evDispatch = getEventDispatch(ev);
-                const evPublished = getEventPublishedSurvey(ev);
-                const isExpanded = expandedFeedbackEventId === ev.event_id;
-                const isAnalyzing = analyzingEventId === ev.event_id;
-
-                return (
-                  <div key={ev.event_id} className="card">
-                    <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-                      <div>
-                        <div className="d-flex flex-wrap align-items-center gap-2">
-                          <h3 className="h6 card-title mb-0 fw-semibold">{ev.title}</h3>
-                          {evPublished && (
-                            <span
-                              className={`badge ${
-                                evPublished.isActive ? "bg-success" : "bg-secondary"
-                              }`}
-                            >
-                              {evPublished.isActive ? "Survey Active" : "Survey Closed"}
-                            </span>
-                          )}
-                        </div>
-                        <small className="text-muted">
-                          {ev.organization || "Student Organization"} &middot;{" "}
-                          {formatEventDateDisplay(ev.event_date)}
-                        </small>
-                      </div>
-
-                      <div className="d-flex flex-wrap gap-2">
-                        {evPublished && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void handleCopySurveyLink(ev.event_id, evPublished.surveyUrl)
-                              }
-                              className="btn btn-sm btn-outline-secondary"
-                            >
-                              <i className="bi bi-clipboard me-1" />
-                              {copiedSurveyEventId === ev.event_id ? "Copied" : "Copy Link"}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleToggleSurveyActive(ev)}
-                              className="btn btn-sm btn-outline-secondary"
-                            >
-                              {evPublished.isActive ? "Close Survey" : "Activate Survey"}
-                            </button>
-                          </>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedFeedbackEventId(isExpanded ? null : ev.event_id)
-                          }
-                          className="btn btn-sm btn-outline-secondary"
-                        >
-                          {isExpanded ? "Hide Responses" : `Responses (${responses.length})`}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isAnalyzing}
-                          onClick={() => void handleAnalyzeEventFeedback(ev)}
-                          className="btn btn-sm btn-primary"
-                        >
-                          {isAnalyzing ? (
-                            <>
-                              <span className="spinner-border spinner-border-sm me-1" />
-                              Analyzing...
-                            </>
-                          ) : (
-                            "Analyze Feedback"
-                          )}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="card-body d-flex flex-column gap-3">
-                      <EmailSyndicationStatusCard
-                        compact
-                        dispatch={evDispatch}
-                        surveyUrl={evPublished?.surveyUrl}
-                        isSending={syndicatingEventId === ev.event_id}
-                        onPreview={(d) => setPreviewDispatch(d)}
-                        onRetry={() => void handleRetryEmailDispatch(ev, evDispatch)}
-                      />
-
-                      <div className="row g-3 text-center">
-                        <div className="col-4">
-                          <div className="border rounded p-2 bg-light">
-                            <div className="small text-muted">Live Responses</div>
-                            <div className="fw-semibold tabular-nums">{responses.length}</div>
-                          </div>
-                        </div>
-                        <div className="col-4">
-                          <div className="border rounded p-2 bg-light">
-                            <div className="small text-muted">Mean Rating</div>
-                            <div className="fw-semibold tabular-nums">{avgRating} / 5</div>
-                          </div>
-                        </div>
-                        <div className="col-4">
-                          <div className="border rounded p-2 bg-light">
-                            <div className="small text-muted">Sentiment</div>
-                            <div className="fw-semibold">
-                              {analysis
-                                ? `${analysis.overallSentiment} (${analysis.sentimentScore}/100)`
-                                : "Not analyzed"}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-
-                      {isExpanded && (
-                        <div className="p-3 bg-light border rounded">
-                          <div className="small fw-semibold text-muted mb-2">
-                            Submitted Attendee Responses
-                          </div>
-                          {responses.length === 0 ? (
-                            <p className="small text-muted mb-0">
-                              No attendee responses submitted yet.
-                            </p>
-                          ) : (
-                            <ul className="list-group">
-                              {responses.map((r, i) => (
-                                <li
-                                  key={r.id || i}
-                                  className="list-group-item d-flex justify-content-between align-items-start gap-3 small"
-                                >
-                                  <span>{r.comment}</span>
-                                  <span className="badge bg-primary bg-opacity-10 text-primary flex-shrink-0">
-                                    {r.rating ?? "–"}/5
-                                  </span>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </div>
-                      )}
-
-                      {analysis && (
-                        <div className="p-3 bg-light border rounded d-flex flex-column gap-3 small">
-                          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom pb-2">
-                            <span className="fw-semibold">Executive Feedback Diagnostics</span>
-                            <span
-                              className={`badge ${
-                                analysis.overallSentiment === "Positive"
-                                  ? "bg-success"
-                                  : analysis.overallSentiment === "Mixed"
-                                  ? "bg-warning text-dark"
-                                  : "bg-danger"
-                              }`}
-                            >
-                              {analysis.overallSentiment} &middot; Score {analysis.sentimentScore}
-                              /100
-                            </span>
-                          </div>
-                          <p className="mb-0 text-muted">{analysis.executiveSummary}</p>
-                          <div className="row g-3">
-                            <div className="col-md-4">
-                              <div className="bg-white border rounded p-3 h-100">
-                                <div className="fw-semibold text-success mb-1">Key Strengths</div>
-                                <ul className="ps-3 mb-0 text-muted">
-                                  {analysis.keyStrengths.map((s, idx) => (
-                                    <li key={idx}>{s}</li>
-                                  ))}
-                                </ul>
-                              </div>
-                            </div>
-                            <div className="col-md-4">
-                              <div className="bg-white border rounded p-3 h-100">
-                                <div className="fw-semibold text-warning-emphasis mb-1">
-                                  Areas for Improvement
-                                </div>
-                                <ul className="ps-3 mb-0 text-muted">
-                                  {analysis.areasForImprovement.map((s, idx) => (
-                                    <li key={idx}>{s}</li>
-                                  ))}
-                                </ul>
-                              </div>
-                            </div>
-                            <div className="col-md-4">
-                              <div className="bg-white border rounded p-3 h-100">
-                                <div className="fw-semibold text-primary mb-1">
-                                  Recommendations
-                                </div>
-                                <ul className="ps-3 mb-0 text-muted">
-                                  {analysis.actionableRecommendations.map((s, idx) => (
-                                    <li key={idx}>{s}</li>
-                                  ))}
-                                </ul>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })
-            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {activeNav === "mailing" && (
         <InstitutionalMailingListView

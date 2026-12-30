@@ -1,5 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
 
+export interface MetisNavChildItem {
+  id: string;
+  label: string;
+  badge?: string | number;
+  badgeVariant?: "primary" | "danger" | "warning" | "secondary" | "success";
+}
+
 export interface MetisNavItem {
   id: string;
   label: string;
@@ -11,6 +18,8 @@ export interface MetisNavItem {
   badgeVariant?: "primary" | "danger" | "warning" | "secondary" | "success";
   /** Optional section heading rendered above this nav item */
   section?: string;
+  /** Optional nested dropdown items (Twitch-style sidebar accordion) */
+  children?: MetisNavChildItem[];
 }
 
 export interface MetisBreadcrumbItem {
@@ -88,7 +97,24 @@ export function MetisShell({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    navItems.forEach((item) => {
+      if (item.children?.some((c) => c.id === activeNavId)) {
+        initial[item.id] = true;
+      }
+    });
+    return initial;
+  });
   const userMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    navItems.forEach((item) => {
+      if (item.children?.some((c) => c.id === activeNavId)) {
+        setOpenGroups((prev) => (prev[item.id] ? prev : { ...prev, [item.id]: true }));
+      }
+    });
+  }, [activeNavId, navItems]);
 
   useEffect(() => {
     if (!userMenuOpen) return;
@@ -187,8 +213,14 @@ export function MetisShell({
 
           <ul className="menu-inner">
             {navItems.map((item) => {
-              const isActive = item.id === activeNavId;
+              const hasChildren = Boolean(item.children && item.children.length > 0);
+              const hasActiveChild = Boolean(
+                item.children?.some((child) => child.id === activeNavId)
+              );
+              const isActive = !hasChildren && item.id === activeNavId;
+              const isOpen = hasChildren && Boolean(openGroups[item.id]);
               const badgeClass = BADGE_CLASSES[item.badgeVariant ?? "secondary"];
+
               return (
                 <React.Fragment key={item.id}>
                   {item.section && (
@@ -196,20 +228,37 @@ export function MetisShell({
                       <span>{item.section}</span>
                     </li>
                   )}
-                  <li className={`menu-item${isActive ? " active" : ""}`}>
+                  <li
+                    className={`menu-item${isActive ? " active" : ""}${
+                      hasChildren ? " has-sub" : ""
+                    }${isOpen ? " open" : ""}${hasActiveChild ? " has-active-child" : ""}`}
+                  >
                     <button
                       type="button"
                       className="menu-link"
                       aria-current={isActive ? "page" : undefined}
+                      aria-expanded={hasChildren ? isOpen : undefined}
                       title={sidebarCollapsed ? item.label : undefined}
-                      onClick={() => handleSelectNavItem(item.id)}
+                      onClick={() => {
+                        if (hasChildren) {
+                          if (sidebarCollapsed) {
+                            setSidebarCollapsed(false);
+                            setOpenGroups((prev) => ({ ...prev, [item.id]: true }));
+                          } else {
+                            setOpenGroups((prev) => ({ ...prev, [item.id]: !prev[item.id] }));
+                          }
+                        } else {
+                          handleSelectNavItem(item.id);
+                        }
+                      }}
                     >
                       <i
                         className={`menu-icon ${resolveMenuIconClass(item.icon)}`}
                         aria-hidden="true"
                       />
                       <span className="menu-label text-truncate">{item.label}</span>
-                      {item.badge !== undefined &&
+                      {!hasChildren &&
+                        item.badge !== undefined &&
                         item.badge !== "" &&
                         item.badge !== 0 && (
                           <span
@@ -218,7 +267,44 @@ export function MetisShell({
                             {item.badge}
                           </span>
                         )}
+                      {hasChildren && (
+                        <i className="bx bx-chevron-down menu-caret" aria-hidden="true" />
+                      )}
                     </button>
+
+                    {hasChildren && isOpen && (
+                      <ul className="menu-sub">
+                        {item.children!.map((child) => {
+                          const childActive = child.id === activeNavId;
+                          const childBadgeClass =
+                            BADGE_CLASSES[child.badgeVariant ?? "secondary"];
+                          return (
+                            <li
+                              key={child.id}
+                              className={`menu-sub-item${childActive ? " active" : ""}`}
+                            >
+                              <button
+                                type="button"
+                                className="menu-sub-link"
+                                aria-current={childActive ? "page" : undefined}
+                                onClick={() => handleSelectNavItem(child.id)}
+                              >
+                                <span className="text-truncate">{child.label}</span>
+                                {child.badge !== undefined &&
+                                  child.badge !== "" &&
+                                  child.badge !== 0 && (
+                                    <span
+                                      className={`badge rounded-1 ms-auto tabular-nums ${childBadgeClass}`}
+                                    >
+                                      {child.badge}
+                                    </span>
+                                  )}
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
                   </li>
                 </React.Fragment>
               );
