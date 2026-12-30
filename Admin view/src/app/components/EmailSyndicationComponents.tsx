@@ -559,6 +559,17 @@ export function InstitutionalMailingListView({
 
   const [roleFilter, setRoleFilter] = useState<"all" | RecipientRole>("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [aliasSortCol, setAliasSortCol] = useState<"email" | "role" | "department" | "status">("email");
+  const [aliasSortDir, setAliasSortDir] = useState<"asc" | "desc">("asc");
+
+  const toggleAliasSort = (col: "email" | "role" | "department" | "status") => {
+    if (aliasSortCol === col) {
+      setAliasSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setAliasSortCol(col);
+      setAliasSortDir("asc");
+    }
+  };
 
   const activeStudents = recipients.filter((r) => r.is_active && r.role === "student").length;
   const activeFaculty = recipients.filter((r) => r.is_active && r.role === "faculty").length;
@@ -568,17 +579,26 @@ export function InstitutionalMailingListView({
   const sentDispatchesCount = dispatches.filter((d) => d.status === "SENT").length;
 
   const query = globalSearch.trim().toLowerCase();
-  const filteredRecipients = recipients.filter((r) => {
-    if (roleFilter !== "all" && r.role !== roleFilter) return false;
-    if (statusFilter === "active" && !r.is_active) return false;
-    if (statusFilter === "inactive" && r.is_active) return false;
-    if (!query) return true;
-    return (
-      r.email.toLowerCase().includes(query) ||
-      r.department.toLowerCase().includes(query) ||
-      formatRoleLabel(r.role).toLowerCase().includes(query)
-    );
-  });
+  const filteredRecipients = recipients
+    .filter((r) => {
+      if (roleFilter !== "all" && r.role !== roleFilter) return false;
+      if (statusFilter === "active" && !r.is_active) return false;
+      if (statusFilter === "inactive" && r.is_active) return false;
+      if (!query) return true;
+      return (
+        r.email.toLowerCase().includes(query) ||
+        r.department.toLowerCase().includes(query) ||
+        formatRoleLabel(r.role).toLowerCase().includes(query)
+      );
+    })
+    .sort((a, b) => {
+      let cmp = 0;
+      if (aliasSortCol === "email") cmp = a.email.localeCompare(b.email);
+      else if (aliasSortCol === "role") cmp = formatRoleLabel(a.role).localeCompare(formatRoleLabel(b.role));
+      else if (aliasSortCol === "department") cmp = a.department.localeCompare(b.department);
+      else cmp = Number(b.is_active) - Number(a.is_active);
+      return aliasSortDir === "asc" ? cmp : -cmp;
+    });
 
   const filteredDispatches = dispatches.filter((d) => {
     if (!query) return true;
@@ -816,13 +836,61 @@ export function InstitutionalMailingListView({
                 </div>
               ) : (
                 <div className="table-responsive">
-                  <table className="table table-hover align-middle mb-0">
+                  <table className="table table-striped table-hover align-middle mb-0">
                     <thead>
                       <tr>
-                        <th className="ps-4">Distribution Email</th>
-                        <th>Audience</th>
-                        <th>Department</th>
-                        <th>Status</th>
+                        <th className="ps-4">
+                          <button
+                            type="button"
+                            className="cs-sort-btn"
+                            onClick={() => toggleAliasSort("email")}
+                          >
+                            <span>Distribution Email</span>
+                            <span className="cs-sort-arrows" aria-hidden="true">
+                              <span className={aliasSortCol === "email" && aliasSortDir === "asc" ? "active" : ""}>▲</span>
+                              <span className={aliasSortCol === "email" && aliasSortDir === "desc" ? "active" : ""}>▼</span>
+                            </span>
+                          </button>
+                        </th>
+                        <th>
+                          <button
+                            type="button"
+                            className="cs-sort-btn"
+                            onClick={() => toggleAliasSort("role")}
+                          >
+                            <span>Audience</span>
+                            <span className="cs-sort-arrows" aria-hidden="true">
+                              <span className={aliasSortCol === "role" && aliasSortDir === "asc" ? "active" : ""}>▲</span>
+                              <span className={aliasSortCol === "role" && aliasSortDir === "desc" ? "active" : ""}>▼</span>
+                            </span>
+                          </button>
+                        </th>
+                        <th>
+                          <button
+                            type="button"
+                            className="cs-sort-btn"
+                            onClick={() => toggleAliasSort("department")}
+                          >
+                            <span>Department</span>
+                            <span className="cs-sort-arrows" aria-hidden="true">
+                              <span className={aliasSortCol === "department" && aliasSortDir === "asc" ? "active" : ""}>▲</span>
+                              <span className={aliasSortCol === "department" && aliasSortDir === "desc" ? "active" : ""}>▼</span>
+                            </span>
+                          </button>
+                        </th>
+                        <th>
+                          <button
+                            type="button"
+                            className="cs-sort-btn"
+                            onClick={() => toggleAliasSort("status")}
+                          >
+                            <span>Status</span>
+                            <span className="cs-sort-arrows" aria-hidden="true">
+                              <span className={aliasSortCol === "status" && aliasSortDir === "asc" ? "active" : ""}>▲</span>
+                              <span className={aliasSortCol === "status" && aliasSortDir === "desc" ? "active" : ""}>▼</span>
+                            </span>
+                          </button>
+                        </th>
                         <th className="text-end pe-4">Actions</th>
                       </tr>
                     </thead>
@@ -897,7 +965,7 @@ export function InstitutionalMailingListView({
               </div>
             ) : (
               <div className="table-responsive">
-                <table className="table table-hover align-middle mb-0">
+                <table className="table table-striped table-hover align-middle mb-0">
                   <thead>
                     <tr>
                       <th className="ps-4">Event &amp; Subject</th>

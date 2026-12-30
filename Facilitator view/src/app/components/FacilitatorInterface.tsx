@@ -121,10 +121,12 @@ export function FacilitatorInterface({
   const [reportsBundle, setReportsBundle] = useState<EventReportsBundle | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // Submitted proposals filter & slide-over detail drawer selection
+  // Submitted proposals filter, RAMS-style column sorting & slide-over detail drawer selection
   const [submittedFilter, setSubmittedFilter] = useState<
     "all" | "pending" | "revision" | "approved" | "rejected"
   >("all");
+  const [sortCol, setSortCol] = useState<"title" | "date" | "routing" | "status">("date");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [expandedEventId, setExpandedEventId] = useState<number | null>(null);
   const [copiedHashId, setCopiedHashId] = useState<number | null>(null);
 
@@ -553,9 +555,18 @@ export function FacilitatorInterface({
     [events]
   );
 
+  const toggleSubmittedSort = (col: "title" | "date" | "routing" | "status") => {
+    if (sortCol === col) {
+      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortCol(col);
+      setSortDir(col === "date" ? "desc" : "asc");
+    }
+  };
+
   const filteredSubmitted = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
-    return events.filter((ev) => {
+    const list = events.filter((ev) => {
       const s = (ev.status || "pending").toLowerCase();
       if (submittedFilter === "pending" && s !== "pending") return false;
       if (submittedFilter === "revision" && !isRevisionStatus(s)) return false;
@@ -568,7 +579,22 @@ export function FacilitatorInterface({
         (ev.organization || "").toLowerCase().includes(q)
       );
     });
-  }, [events, submittedFilter, globalSearch]);
+    return [...list].sort((a, b) => {
+      let cmp = 0;
+      if (sortCol === "title") {
+        cmp = (a.title || "").localeCompare(b.title || "");
+      } else if (sortCol === "date") {
+        const ta = new Date(a.event_date || 0).getTime() || 0;
+        const tb = new Date(b.event_date || 0).getTime() || 0;
+        cmp = ta - tb;
+      } else if (sortCol === "routing") {
+        cmp = getEventBudgetDeclaration(a).localeCompare(getEventBudgetDeclaration(b));
+      } else {
+        cmp = (a.status || "pending").localeCompare(b.status || "pending");
+      }
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+  }, [events, submittedFilter, globalSearch, sortCol, sortDir]);
 
   // ApexCharts configuration (Event Reports live DB data)
   const orgTurnoutChartOptions: ApexOptions = useMemo(() => {
@@ -656,7 +682,39 @@ export function FacilitatorInterface({
       onLogout={() => onLogout?.()}
       searchValue={activeNav === "submitted" ? globalSearch : undefined}
       onSearchChange={activeNav === "submitted" ? setGlobalSearch : undefined}
-      searchPlaceholder="Search submitted proposals..."
+      searchPlaceholder="Filter proposals"
+      headerStats={[
+        {
+          label: "Pending",
+          value: pendingCount,
+          tone: "primary",
+          onClick: () => {
+            setSubmittedFilter("pending");
+            setActiveNav("submitted");
+          },
+          title: "Filter pending proposals",
+        },
+        {
+          label: "Revisions",
+          value: revisionEvents.length,
+          tone: revisionEvents.length > 0 ? "warning" : "default",
+          onClick: () => {
+            setSubmittedFilter("revision");
+            setActiveNav("submitted");
+          },
+          title: "Filter proposals needing revision",
+        },
+        {
+          label: "Approved",
+          value: approvedCount,
+          tone: "success",
+          onClick: () => {
+            setSubmittedFilter("approved");
+            setActiveNav("submitted");
+          },
+          title: "Filter approved proposals",
+        },
+      ]}
       pageTitle={pageMeta[activeNav].title}
       pageSubtitle={pageMeta[activeNav].subtitle}
       breadcrumbs={
@@ -697,15 +755,64 @@ export function FacilitatorInterface({
         </div>
       }
     >
-      {/* ── TAB 1: HOME (ANNOUNCEMENTS FIRST + APC SCHOOL CALENDAR + KPIS + PIPELINE + REVISIONS) ── */}
+      {/* ── TAB 1: HOME (RAMS STATUS BANNER + ANNOUNCEMENTS FIRST + CLICKABLE METRIC BAR + APC CALENDAR + REVISIONS) ── */}
       {activeNav === "home" && (
-        <div className="d-flex flex-column gap-4">
-          {/* 1. Institutional Announcements FIRST — Admin broadcasts appear right at the top */}
+        <div className="d-flex flex-column gap-3">
+          {/* RAMS-Style Contextual Status Strip */}
+          <div
+            className={`cs-status-banner ${
+              revisionEvents.length > 0 ? "cs-status-banner-warning" : "cs-status-banner-success"
+            }`}
+            role="status"
+          >
+            <div className="d-flex align-items-center gap-2">
+              <i
+                className={`bx ${
+                  revisionEvents.length > 0 ? "bx-error-circle" : "bx-check-circle"
+                } fs-5 flex-shrink-0`}
+                aria-hidden="true"
+              />
+              <span>
+                {revisionEvents.length > 0
+                  ? `AY 2026–2027, Term 2 · ${revisionEvents.length} proposal${
+                      revisionEvents.length === 1 ? "" : "s"
+                    } returned for revision.`
+                  : `AY 2026–2027, Term 2 · ${
+                      currentUser?.organization || "Student Organization"
+                    } clearance workspace is active and in good standing.`}
+              </span>
+            </div>
+            <div className="d-flex align-items-center gap-2">
+              {revisionEvents.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => handleStartEditProposal(revisionEvents[0])}
+                  className="btn btn-sm btn-dark"
+                >
+                  Revise Now
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetForm();
+                    setActiveNav("submit");
+                  }}
+                  className="btn btn-sm btn-light text-dark fw-semibold"
+                >
+                  Submit Proposal
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* 1. Institutional Announcements FIRST — Admin broadcasts appear immediately at the top */}
           <div className="card">
             <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
               <div className="d-flex align-items-center gap-2">
-                <h2 className="h5 card-title mb-0">Institutional Announcements</h2>
-                <span className="badge bg-light text-secondary border tabular-nums">
+                <i className="bx bx-megaphone text-primary fs-5" aria-hidden="true" />
+                <h2 className="h6 card-title mb-0">Institutional Announcements</h2>
+                <span className="badge bg-label-secondary tabular-nums">
                   {announcements.length}
                 </span>
               </div>
@@ -720,13 +827,13 @@ export function FacilitatorInterface({
                 </div>
               ) : (
                 <div className="d-flex flex-column gap-3">
-                  {/* Featured Latest Announcement — solid white + 3px APC Navy rail */}
+                  {/* Featured Latest Announcement */}
                   {announcements[0] && (
                     <div className="cs-notice-featured">
                       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
                         <div className="d-flex align-items-center gap-2">
                           <span className="badge bg-primary">Latest</span>
-                          <h3 className="h6 mb-0 fw-semibold text-body">
+                          <h3 className="h6 mb-0 fw-semibold text-heading">
                             {announcements[0].title}
                           </h3>
                         </div>
@@ -738,16 +845,16 @@ export function FacilitatorInterface({
                     </div>
                   )}
 
-                  {/* Additional Recent Announcements — clean hairline list */}
+                  {/* Additional Recent Announcements */}
                   {announcements.length > 1 && (
                     <div className="border-top">
                       {announcements.slice(1, 5).map((ann) => (
                         <div
                           key={ann.id}
-                          className="py-2 py-md-3 border-bottom d-flex flex-column gap-1"
+                          className="py-2 border-bottom d-flex flex-column gap-1"
                         >
                           <div className="d-flex flex-wrap justify-content-between align-items-baseline gap-2">
-                            <div className="fw-semibold small text-body">{ann.title}</div>
+                            <div className="fw-semibold small text-heading">{ann.title}</div>
                             <small className="text-muted tabular-nums flex-shrink-0">
                               {ann.created_at}
                             </small>
@@ -762,142 +869,56 @@ export function FacilitatorInterface({
             </div>
           </div>
 
-          {/* 2. Authentic Sneat 8/4 Overview Row (Real Sneat Illustration + Unicons KPI Cards) */}
-          <div className="row g-4">
-            <div className="col-lg-8">
-              <div className="card h-100">
-                <div className="d-flex align-items-center row h-100">
-                  <div className="col-sm-7">
-                    <div className="card-body">
-                      <h2 className="card-title text-primary mb-2">
-                        {currentUser?.organization || "Student Organization"} Clearance Hub
-                      </h2>
-                      <p className="mb-3 small text-muted">
-                        You have{" "}
-                        <span className="fw-semibold text-heading tabular-nums">
-                          {approvedCount} approved
-                        </span>
-                        ,{" "}
-                        <span className="fw-semibold text-heading tabular-nums">
-                          {pendingCount} pending
-                        </span>
-                        , and{" "}
-                        <span className="fw-semibold text-heading tabular-nums">
-                          {revisionEvents.length} revision
-                        </span>{" "}
-                        proposal{events.length === 1 ? "" : "s"} in the APC clearance workflow.
-                      </p>
-                      <div className="d-flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            resetForm();
-                            setActiveNav("submit");
-                          }}
-                          className="btn btn-sm btn-primary"
-                        >
-                          Submit Proposal
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setActiveNav("submitted")}
-                          className="btn btn-sm btn-outline-primary"
-                        >
-                          View Submissions
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="col-sm-5 text-center text-sm-end align-self-end">
-                    <div className="card-body pb-0 px-0 px-md-4">
-                      <img
-                        src="/assets/img/illustrations/man-with-laptop.png"
-                        height={138}
-                        alt="Facilitator workspace illustration"
-                        style={{ maxWidth: "100%", height: "auto", maxHeight: 145 }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="col-lg-4">
-              <div className="row g-3 h-100">
-                <div className="col-6">
-                  <div className="card h-100">
-                    <div className="card-body p-3">
-                      <div className="d-flex align-items-center justify-content-between mb-2">
-                        <img
-                          src="/assets/img/icons/unicons/chart-success.png"
-                          alt=""
-                          width={32}
-                          height={32}
-                          className="rounded"
-                        />
-                        <span className="badge bg-label-success">Endorsed</span>
-                      </div>
-                      <span className="d-block small text-muted mb-1">Approved</span>
-                      <div className="h4 mb-0 fw-bold tabular-nums">{approvedCount}</div>
-                    </div>
-                  </div>
-                </div>
-                <div className="col-6">
-                  <div className="card h-100">
-                    <div className="card-body p-3">
-                      <div className="d-flex align-items-center justify-content-between mb-2">
-                        <img
-                          src="/assets/img/icons/unicons/wallet-info.png"
-                          alt=""
-                          width={32}
-                          height={32}
-                          className="rounded"
-                        />
-                        <span className="badge bg-label-primary">Queue</span>
-                      </div>
-                      <span className="d-block small text-muted mb-1">Pending</span>
-                      <div className="h4 mb-0 fw-bold tabular-nums">{pendingCount}</div>
-                    </div>
-                  </div>
-                </div>
-                <div className="col-6">
-                  <div className="card h-100">
-                    <div className="card-body p-3">
-                      <div className="d-flex align-items-center justify-content-between mb-2">
-                        <img
-                          src="/assets/img/icons/unicons/cc-primary.png"
-                          alt=""
-                          width={32}
-                          height={32}
-                          className="rounded"
-                        />
-                        <span className="badge bg-label-warning">Action</span>
-                      </div>
-                      <span className="d-block small text-muted mb-1">Revisions</span>
-                      <div className="h4 mb-0 fw-bold tabular-nums">{revisionEvents.length}</div>
-                    </div>
-                  </div>
-                </div>
-                <div className="col-6">
-                  <div className="card h-100">
-                    <div className="card-body p-3">
-                      <div className="d-flex align-items-center justify-content-between mb-2">
-                        <img
-                          src="/assets/img/icons/unicons/chart.png"
-                          alt=""
-                          width={32}
-                          height={32}
-                          className="rounded"
-                        />
-                        <span className="badge bg-label-secondary">All</span>
-                      </div>
-                      <span className="d-block small text-muted mb-1">Total</span>
-                      <div className="h4 mb-0 fw-bold tabular-nums">{events.length}</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
+          {/* 2. Twitch-Style Clickable 4-Cell Operational Summary Strip */}
+          <div className="cs-metric-strip" aria-label="Proposal clearance summary">
+            <button
+              type="button"
+              className="cs-metric-cell"
+              onClick={() => {
+                setSubmittedFilter("approved");
+                setActiveNav("submitted");
+              }}
+            >
+              <div className="cs-metric-label">Approved</div>
+              <div className="cs-metric-value text-success">{approvedCount}</div>
+              <div className="cs-metric-sub">Cleared &amp; endorsed</div>
+            </button>
+            <button
+              type="button"
+              className="cs-metric-cell"
+              onClick={() => {
+                setSubmittedFilter("pending");
+                setActiveNav("submitted");
+              }}
+            >
+              <div className="cs-metric-label">Pending Review</div>
+              <div className="cs-metric-value text-primary">{pendingCount}</div>
+              <div className="cs-metric-sub">In SAO queue</div>
+            </button>
+            <button
+              type="button"
+              className="cs-metric-cell"
+              onClick={() => {
+                setSubmittedFilter("revision");
+                setActiveNav("submitted");
+              }}
+            >
+              <div className="cs-metric-label">Needs Revision</div>
+              <div className="cs-metric-value text-warning-emphasis">{revisionEvents.length}</div>
+              <div className="cs-metric-sub">Requires update</div>
+            </button>
+            <button
+              type="button"
+              className="cs-metric-cell"
+              onClick={() => {
+                setSubmittedFilter("all");
+                setActiveNav("submitted");
+              }}
+            >
+              <div className="cs-metric-label">Total Proposals</div>
+              <div className="cs-metric-value">{events.length}</div>
+              <div className="cs-metric-sub">View all submissions &rarr;</div>
+            </button>
           </div>
 
           {/* 3. Official Asia Pacific College (APC) School Calendar */}
@@ -1588,13 +1609,61 @@ export function FacilitatorInterface({
                   </div>
                 ) : (
                   <div className="table-responsive">
-                    <table className="table table-hover align-middle mb-0">
+                    <table className="table table-striped table-hover align-middle mb-0">
                       <thead>
                         <tr>
-                          <th className="ps-4">Proposal</th>
-                          <th>Schedule &amp; Venue</th>
-                          <th>Routing</th>
-                          <th>Status</th>
+                          <th className="ps-4">
+                            <button
+                              type="button"
+                              className="cs-sort-btn"
+                              onClick={() => toggleSubmittedSort("title")}
+                            >
+                              <span>Proposal</span>
+                              <span className="cs-sort-arrows" aria-hidden="true">
+                                <span className={sortCol === "title" && sortDir === "asc" ? "active" : ""}>▲</span>
+                                <span className={sortCol === "title" && sortDir === "desc" ? "active" : ""}>▼</span>
+                              </span>
+                            </button>
+                          </th>
+                          <th>
+                            <button
+                              type="button"
+                              className="cs-sort-btn"
+                              onClick={() => toggleSubmittedSort("date")}
+                            >
+                              <span>Schedule &amp; Venue</span>
+                              <span className="cs-sort-arrows" aria-hidden="true">
+                                <span className={sortCol === "date" && sortDir === "asc" ? "active" : ""}>▲</span>
+                                <span className={sortCol === "date" && sortDir === "desc" ? "active" : ""}>▼</span>
+                              </span>
+                            </button>
+                          </th>
+                          <th>
+                            <button
+                              type="button"
+                              className="cs-sort-btn"
+                              onClick={() => toggleSubmittedSort("routing")}
+                            >
+                              <span>Routing</span>
+                              <span className="cs-sort-arrows" aria-hidden="true">
+                                <span className={sortCol === "routing" && sortDir === "asc" ? "active" : ""}>▲</span>
+                                <span className={sortCol === "routing" && sortDir === "desc" ? "active" : ""}>▼</span>
+                              </span>
+                            </button>
+                          </th>
+                          <th>
+                            <button
+                              type="button"
+                              className="cs-sort-btn"
+                              onClick={() => toggleSubmittedSort("status")}
+                            >
+                              <span>Status</span>
+                              <span className="cs-sort-arrows" aria-hidden="true">
+                                <span className={sortCol === "status" && sortDir === "asc" ? "active" : ""}>▲</span>
+                                <span className={sortCol === "status" && sortDir === "desc" ? "active" : ""}>▼</span>
+                              </span>
+                            </button>
+                          </th>
                           <th className="text-end pe-4">Actions</th>
                         </tr>
                       </thead>

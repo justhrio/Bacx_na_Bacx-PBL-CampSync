@@ -1,32 +1,35 @@
 # CampusSync Design System (`DESIGN.md`)
 
-**Architecture:** Hand-coded **Sneat Bootstrap 5** admin dashboard architecture (`themeselection/sneat-bootstrap-html-laravel-admin-template-free`) tailored for **Asia Pacific College (APC) Student Activities Office**, with 100% real template/official assets (zero AI-generated SVGs) and strict 1:1 `UC-01`–`UC-08` functional fidelity.
+**Architecture:** Hand-coded institutional web application synthesizing real production patterns inspected directly from **APC RAMS (`rams.apc.edu.ph`)** and **Twitch Creator Dashboard (`dashboard.twitch.tv`)**, built on Bootstrap 5 + Boxicons + ApexCharts with strict 1:1 `UC-01`–`UC-08` functional fidelity.
 
-## 1. Real Assets (Zero AI-Generated Graphics)
+## 1. Real-World Patterns Adopted from Live Dashboards
 
-- **Brand Emblem & Favicon:** Official Asia Pacific College Seal (`public/assets/img/apc-seal.webp`, `public/assets/img/apc-icon.png`) sourced from `apc.edu.ph`.
-- **User Avatars:** Real photographic avatars (`public/assets/img/avatars/1.png`, `5.png`, `6.png`, `7.png`) from `themeselection/sneat-bootstrap-html-laravel-admin-template-free`.
-- **Dashboard Illustration & Icons:** `public/assets/img/illustrations/man-with-laptop.png` and `public/assets/img/icons/unicons/*.png` from Sneat.
-- **Official APC School Calendar:** AY 2026–2027 Collegiate Calendar and 2nd Trimester College Calendar PNGs sourced from `apc.edu.ph` (Office of the Registrar).
-- **Icons & Typography:** `Public Sans` (UI/body) + `IBM Plex Mono` (RA 8792 SHA-256 hashes, IDs, dates) + `Boxicons` (`bx bx-*`) primary navigation icons.
+### From APC RAMS (`rams.apc.edu.ph` — AdminLTE 3 / Institutional ERP)
+- **Flush Institutional Top Bar:** `56px` solid `#ffffff` navbar anchored by a `4px solid #e7ae41` (APC Gold) bottom border stripe and clean text-only user account menu on the right (zero human profile avatars).
+- **Dark Charcoal Docked Sidebar (`#343a40`, `248px`):** Uppercase APC Gold (`#e7ae41`) domain headers, muted `#c2c7d0` nav links, and solid APC Gold (`#e7ae41`) active item fill with `#1f2d3d` ink.
+- **Institutional Footer Bar:** Compact `#293a82` (APC Navy) bottom bar with crisp white/gold institutional labels.
+- **Sharp ERP Surfaces & Striped Sortable Tables:** `#f4f6f9` canvas, `#ffffff` cards with `4px` radius and crisp `1px solid #dee2e6` borders, `.card-header` tint `rgba(0,0,0,0.025)`, striped data tables with interactive sortable column chevrons (`▲▼`), and top contextual status banner on Home.
 
-## 2. Hand-Coded Sneat Layout & Palette Standards
+### From Twitch Creator Dashboard (`dashboard.twitch.tv` — Interactive Creator Workspace)
+- **Collapsible Icon Rail (`248px` → `56px`):** Inline collapse toggle docked inside the sidebar header (`←|`) rather than a floating overlap button.
+- **Global Keyboard-Accessible Search (`Ctrl + /`):** Centered compact `32px` search bar in the top utility bar with keyboard shortcut focus and clear button.
+- **Clickable Live Stat Tiles:** Flush `1px`-divided operational metric strips (clickable to filter/navigate immediately, tabular numbers).
+- **Docked Multi-Pane Split Workspace (`UC-04` Pending Approvals):** Side-by-side collapsible P1–P3 queue rail (`340px`) + live inspection pane with instant switching, `Split View / Table View` toggle, and sticky human decision bar.
 
-- **Canvas & Surfaces:** Warm light gray `#f5f5f9` canvas, crisp `#ffffff` paper surfaces with Sneat elevation `0 0.125rem 0.375rem 0 rgba(34, 48, 62, 0.08)`, `#384551` headings, `#566a7f` body ink, `#e4e6e8` hairlines.
-- **Brand Primary:** Asia Pacific College Navy (`#1b3b6f`) — avoiding purple/neon AI tropes while matching APC's institutional identity.
-- **Shell Structure:**
-  - Full-height vertical `.layout-menu` sidebar (`260px` wide, `top: 0` to `bottom: 0`) with official APC seal header, right-edge collapse chevron on desktop, and clean full-height mobile drawer (`< 1200px`).
-  - Detached floating `.layout-navbar` (`container-xxl`, `#ffffff`, soft shadow) with live search/breadcrumb on the left and photographic `.sneat-avatar.avatar-online` dropdown on the right.
-- **Authentication (`UC-01`):** Centered Sneat `auth-login-basic` card on `#f5f5f9` with subtle corner geometric accents, official APC seal, email/password + eye toggle + Remember Me, zero `Create Account`, zero spec-doc jargon.
-- **Semantic Status Pills:** Sneat `.bg-label-primary`, `.bg-label-success`, `.bg-label-warning`, `.bg-label-danger`, `.bg-label-info`, `.bg-label-secondary`.
+## 2. Brand & Asset Rules (User Requirements)
+
+- **Logo:** Metis-styled geometric letter `C` mark (`public/assets/img/campussync-mark.svg`). Official Asia Pacific College seals/logos are intentionally omitted pending institutional permission.
+- **Zero Human Profile Icons:** Text-only user dropdowns and clean data tables with zero photographic or silhouette avatars.
+- **Login (`UC-01`):** Split-screen sign-in form on the left (`Welcome to CampusSync — Admin Coordinator` / `Activity Facilitator` / `Department Heads`, Remember Me, show/hide password, zero `Create Account`) and clean workspace art showcase (`public/assets/img/illustrations/man-with-laptop.png`) on the right.
+- **Official APC School Calendar:** AY 2026–2027 Collegiate & 2nd Trimester PNGs (`apc.edu.ph`) on Facilitator Home, placed below Institutional Announcements, with zero Proposal Clearance Pipeline graph.
 
 ## 3. Strict 1:1 Use Case Mapping (`UC-01` – `UC-08`)
 
-- **UC-01:** Role-based Sign In across all 3 portals (`email`, `password`, show password, Remember Me; no Create Account).
-- **UC-02:** Facilitator Registry (with Sneat avatars) + Institutional Mailing List CRUD (Admin).
-- **UC-03:** Facilitator Home (Announcements first + official APC School Calendar) + Attachments-first Submit Proposal with automatic APF auto-fill + Edit & Resubmit + silent background compliance check.
-- **UC-04:** P1–P3 Priority Queue + inline PDF viewer + Document Verification Summary + human-only Approve (RA 8792 SHA-256), Request Revision, Reject (Admin & Dept Head).
-- **UC-05:** Post-Event Surveys (5–8 questions, custom questions, Publish/Close, public `/survey/:token`).
-- **UC-06:** Institutional Announcements (Admin/Dept Head publish → Facilitator sees first at top of Home).
-- **UC-07:** Live Event Reports & Engagement Analytics + CSV export (Admin/Dept Head) + read-only org reports (Facilitator).
+- **UC-01:** Role-based Sign In across all 3 portals (no Create Account).
+- **UC-02:** Sortable Facilitator Registry (zero avatars) + tabbed Institutional Mailing List CRUD (`Distribution Lists` | `Dispatch Log` + `+ Add Alias` modal).
+- **UC-03:** Facilitator Home (Announcements FIRST + APC School Calendar + Action Required Revisions) + Attachments-first Submit Proposal with automatic APF auto-fill + sortable Submitted Proposals with slide-over detail drawer.
+- **UC-04:** Interactive Split-Pane / Table-View P1–P3 Priority Queue + inline PDF viewer + Document Verification Summary + human-only Approve (RA 8792 SHA-256), Request Revision, Reject.
+- **UC-05:** Post-Event Surveys (customizable questions, Publish/Close, public `/survey/:token`).
+- **UC-06:** Institutional Announcements (Admin/Dept Head broadcast → Facilitator sees first at top of Home).
+- **UC-07:** Live Event Reports & Engagement Analytics + sortable ledger + CSV export (Admin/Dept Head) + read-only org reports (Facilitator).
 - **UC-08:** Automated BCC Email Syndication + Preview Modal + Dispatch Log & Retry (Admin).

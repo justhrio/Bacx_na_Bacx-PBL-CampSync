@@ -18,6 +18,14 @@ export interface MetisBreadcrumbItem {
   onClick?: () => void;
 }
 
+export interface MetisHeaderStat {
+  label: string;
+  value: string | number;
+  tone?: "default" | "danger" | "warning" | "success" | "primary";
+  onClick?: () => void;
+  title?: string;
+}
+
 export interface MetisShellProps {
   portalLabel: string;
   portalBadge: string;
@@ -31,6 +39,7 @@ export interface MetisShellProps {
   searchValue?: string;
   onSearchChange?: (value: string) => void;
   searchPlaceholder?: string;
+  headerStats?: MetisHeaderStat[];
   pageTitle: string;
   pageSubtitle?: string;
   breadcrumbs?: MetisBreadcrumbItem[];
@@ -40,11 +49,11 @@ export interface MetisShellProps {
 }
 
 const BADGE_CLASSES: Record<NonNullable<MetisNavItem["badgeVariant"]>, string> = {
-  primary: "bg-label-primary",
-  danger: "bg-label-danger",
-  warning: "bg-label-warning",
-  secondary: "bg-label-secondary",
-  success: "bg-label-success",
+  primary: "bg-primary text-white",
+  danger: "bg-danger text-white",
+  warning: "bg-warning text-dark",
+  secondary: "bg-secondary text-white",
+  success: "bg-success text-white",
 };
 
 const BI_TO_BX_MAP: Record<string, string> = {
@@ -78,6 +87,7 @@ export function MetisShell({
   searchValue,
   onSearchChange,
   searchPlaceholder = "Search...",
+  headerStats,
   pageTitle,
   pageSubtitle,
   breadcrumbs,
@@ -89,6 +99,21 @@ export function MetisShell({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Twitch-style global keyboard shortcut (Ctrl + /) to focus top search input
+  useEffect(() => {
+    if (!onSearchChange) return;
+    const handleShortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === "/") {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      }
+    };
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, [onSearchChange]);
 
   useEffect(() => {
     if (!userMenuOpen) return;
@@ -142,7 +167,7 @@ export function MetisShell({
       </a>
 
       <div className="layout-container">
-        {/* Full-Height Vertical Sidebar */}
+        {/* Dark Charcoal Docked Sidebar (APC RAMS #343a40 + Twitch Collapsible Rail) */}
         <aside
           id="layout-menu"
           className={`layout-menu menu-vertical${mobileMenuOpen ? " show" : ""}`}
@@ -158,32 +183,39 @@ export function MetisShell({
               <img
                 src="/assets/img/campussync-mark.svg"
                 alt="CampusSync"
-                width={30}
-                height={30}
+                width={28}
+                height={28}
                 className="flex-shrink-0"
               />
               <span className="app-brand-text">CampusSync</span>
             </button>
 
+            {/* Twitch-style inline collapse toggle on desktop */}
             <button
               type="button"
-              className="btn btn-sm btn-link text-secondary p-1 d-xl-none"
+              className="cs-rail-toggle-btn d-none d-xl-inline-flex"
+              onClick={() => setSidebarCollapsed((prev) => !prev)}
+              aria-label={sidebarCollapsed ? "Expand navigation" : "Collapse navigation"}
+              title={sidebarCollapsed ? "Expand navigation" : "Collapse navigation"}
+            >
+              <i
+                className={`bx ${
+                  sidebarCollapsed ? "bx-arrow-from-left" : "bx-arrow-from-right"
+                } fs-5`}
+                aria-hidden="true"
+              />
+            </button>
+
+            {/* Mobile close button */}
+            <button
+              type="button"
+              className="cs-rail-toggle-btn d-xl-none"
               onClick={() => setMobileMenuOpen(false)}
               aria-label="Close navigation menu"
             >
               <i className="bx bx-x fs-4" aria-hidden="true" />
             </button>
           </div>
-
-          <button
-            type="button"
-            className="layout-menu-toggle-btn d-none d-xl-flex"
-            onClick={() => setSidebarCollapsed((prev) => !prev)}
-            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          >
-            <i className="bx bx-chevron-left" style={{ fontSize: "1rem" }} aria-hidden="true" />
-          </button>
 
           <ul className="menu-inner">
             {navItems.map((item) => {
@@ -214,6 +246,7 @@ export function MetisShell({
                         item.badge !== 0 && (
                           <span
                             className={`badge rounded-pill ms-auto menu-badge tabular-nums ${badgeClass}`}
+                            style={{ fontSize: "0.7rem" }}
                           >
                             {item.badge}
                           </span>
@@ -228,7 +261,7 @@ export function MetisShell({
           <div className="menu-footer">
             <button
               type="button"
-              className="menu-link text-danger w-100 mx-0"
+              className="menu-link"
               onClick={onLogout}
               title="Log Out"
             >
@@ -247,7 +280,7 @@ export function MetisShell({
 
         {/* Right Layout Page */}
         <div className="layout-page">
-          {/* Detached Floating Top Navbar */}
+          {/* Flush White Top Utility Bar with APC Gold 4px Bottom Stripe */}
           <nav id="layout-navbar" className="layout-navbar" aria-label="Top navigation">
             <button
               type="button"
@@ -255,54 +288,102 @@ export function MetisShell({
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
             >
-              <i className="bx bx-menu fs-3" aria-hidden="true" />
+              <i className="bx bx-menu fs-4" aria-hidden="true" />
             </button>
 
-            {onSearchChange ? (
-              <div className="layout-navbar-search">
-                <i className="bx bx-search fs-5 text-muted" aria-hidden="true" />
+            <div className="d-flex align-items-center gap-2 min-w-0">
+              <img
+                src="/assets/img/campussync-mark.svg"
+                alt=""
+                width={24}
+                height={24}
+                className="d-xl-none flex-shrink-0"
+              />
+              <span className="fw-semibold text-heading small text-truncate d-none d-sm-inline">
+                {portalLabel}
+              </span>
+            </div>
+
+            {/* Twitch-style compact live top stat tiles */}
+            {headerStats && headerStats.length > 0 && (
+              <div className="cs-topbar-stats ms-2" aria-label="Live workspace counters">
+                {headerStats.map((stat) => {
+                  const toneClass =
+                    stat.tone === "danger"
+                      ? "text-danger"
+                      : stat.tone === "warning"
+                      ? "text-warning-emphasis"
+                      : stat.tone === "success"
+                      ? "text-success"
+                      : stat.tone === "primary"
+                      ? "text-primary"
+                      : "";
+                  return (
+                    <button
+                      key={stat.label}
+                      type="button"
+                      className="cs-topbar-stat-tile"
+                      onClick={stat.onClick}
+                      title={stat.title || stat.label}
+                    >
+                      <span className={`cs-topbar-stat-val ${toneClass}`}>{stat.value}</span>
+                      <span className="cs-topbar-stat-lbl">{stat.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Twitch-style compact global search with Ctrl + / shortcut */}
+            {onSearchChange && (
+              <div className="cs-topbar-search ms-auto ms-lg-3">
                 <input
+                  ref={searchInputRef}
                   type="search"
                   className="form-control"
-                  placeholder={searchPlaceholder}
+                  placeholder={`${searchPlaceholder.replace(/\.\.\.$/, "")} (Ctrl + /)`}
                   value={searchValue ?? ""}
                   onChange={(e) => onSearchChange(e.target.value)}
                   aria-label={searchPlaceholder}
                 />
-              </div>
-            ) : (
-              <div className="d-flex align-items-center gap-2 text-muted small min-w-0">
-                <img
-                  src="/assets/img/campussync-mark.svg"
-                  alt=""
-                  width={24}
-                  height={24}
-                  className="d-xl-none flex-shrink-0"
-                />
-                <span className="fw-semibold text-heading text-truncate">{portalLabel}</span>
+                {searchValue ? (
+                  <button
+                    type="button"
+                    className="cs-topbar-search-btn"
+                    onClick={() => onSearchChange("")}
+                    aria-label="Clear search"
+                    title="Clear search"
+                  >
+                    <i className="bx bx-x fs-6" aria-hidden="true" />
+                  </button>
+                ) : (
+                  <span className="cs-topbar-search-btn" aria-hidden="true">
+                    <i className="bx bx-search fs-6" />
+                  </span>
+                )}
               </div>
             )}
 
-            {/* Right slot: Portal badge + clean text-only account menu (zero human profile icons) */}
-            <div className="d-flex align-items-center gap-2 ms-auto flex-shrink-0">
-              <span className="badge bg-label-primary d-none d-md-inline-flex align-items-center py-2 px-2">
-                {portalBadge}
-              </span>
-
+            {/* Right slot: Clean RAMS-style text-only account dropdown (zero human profile icons) */}
+            <div
+              className={`d-flex align-items-center gap-2 flex-shrink-0${
+                onSearchChange ? " ms-lg-auto" : " ms-auto"
+              }`}
+            >
               {headerActions}
 
               <div className="dropdown" ref={userMenuRef}>
                 <button
                   type="button"
-                  className="btn btn-sm btn-light border d-flex align-items-center gap-2 px-2 px-sm-3 py-1"
+                  className="btn btn-sm btn-link text-decoration-none text-heading d-flex align-items-center gap-1 px-2 py-1"
                   onClick={() => setUserMenuOpen((prev) => !prev)}
                   aria-expanded={userMenuOpen}
                   aria-haspopup="menu"
                   aria-label="Account menu"
                 >
                   <span
-                    className="small fw-medium text-heading text-truncate"
-                    style={{ maxWidth: 160 }}
+                    className="small fw-semibold text-truncate"
+                    style={{ maxWidth: 180 }}
                   >
                     {userName}
                   </span>
@@ -328,7 +409,7 @@ export function MetisShell({
                         </div>
                       )}
                       <div className="mt-1">
-                        <span className="badge bg-label-secondary">
+                        <span className="badge bg-label-primary">
                           {userRoleLabel || portalBadge}
                         </span>
                       </div>
@@ -361,7 +442,7 @@ export function MetisShell({
             <main id="main-content" className="container-xxl flex-grow-1 container-p-y">
               {breadcrumbs && breadcrumbs.length > 0 && (
                 <nav aria-label="breadcrumb" className="mb-1">
-                  <ol className="breadcrumb mb-0 small">
+                  <ol className="breadcrumb mb-0" style={{ fontSize: "0.78rem" }}>
                     {breadcrumbs.map((crumb, idx) => {
                       const isLast = idx === breadcrumbs.length - 1;
                       return (
@@ -373,7 +454,8 @@ export function MetisShell({
                           {!isLast && crumb.onClick ? (
                             <button
                               type="button"
-                              className="btn btn-link p-0 align-baseline small text-decoration-none"
+                              className="btn btn-link p-0 align-baseline text-decoration-none"
+                              style={{ fontSize: "0.78rem" }}
                               onClick={crumb.onClick}
                             >
                               {crumb.label}
@@ -388,7 +470,7 @@ export function MetisShell({
                 </nav>
               )}
 
-              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
                 <div className="min-w-0">
                   <h1 className="h4 mb-0 fw-bold text-heading">{pageTitle}</h1>
                   {pageSubtitle && (
@@ -407,8 +489,10 @@ export function MetisShell({
 
             <footer className="content-footer">
               <div className="container-xxl d-flex flex-wrap justify-content-between align-items-center gap-2 px-0">
-                <span>&copy; 2026 CampusSync &middot; {portalLabel}</span>
-                <span>Student Activities Event Clearance</span>
+                <span>
+                  &copy; 2026 <strong>CampusSync</strong> &middot; {portalLabel}
+                </span>
+                <span>Student Activities Event Clearance &middot; AY 2026–2027</span>
               </div>
             </footer>
           </div>
