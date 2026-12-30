@@ -31,6 +31,8 @@ interface PortalLoginMeta {
   subtitle: string;
   placeholderEmail: string;
   defaultRememberKey: string;
+  artSrc: string;
+  artAlt: string;
   artCaption: string;
   artSubcaption: string;
 }
@@ -42,6 +44,8 @@ const PORTAL_META: Record<MetisPortalRole, PortalLoginMeta> = {
     subtitle: "Sign in with your school-issued coordinator email to manage event clearances.",
     placeholderEmail: "coordinator@apc.edu.ph",
     defaultRememberKey: "campussync_admin_remembered_email",
+    artSrc: "/assets/img/illustrations/login-admin-461433960.webp",
+    artAlt: "Account administrator managing platform accounts and schedules",
     artCaption: "Event Clearance & Governance",
     artSubcaption: "Review proposals, publish surveys, and dispatch campus announcements.",
   },
@@ -51,6 +55,8 @@ const PORTAL_META: Record<MetisPortalRole, PortalLoginMeta> = {
     subtitle: "Sign in with your school-issued Department Head account to review proposals.",
     placeholderEmail: "depthead@apc.edu.ph",
     defaultRememberKey: "campussync_depthead_remembered_email",
+    artSrc: "/assets/img/illustrations/login-depthead-859836026.webp",
+    artAlt: "Reviewer evaluating event proposal checklist and approvals",
     artCaption: "Department Review Workspace",
     artSubcaption: "Inspect submitted event packets, manage evaluations, and view turnout reports.",
   },
@@ -60,6 +66,8 @@ const PORTAL_META: Record<MetisPortalRole, PortalLoginMeta> = {
     subtitle: "Sign in with your student organization account to submit and track event proposals.",
     placeholderEmail: "facilitator@apc.edu.ph",
     defaultRememberKey: "campussync_facilitator_remembered_email",
+    artSrc: "/assets/img/illustrations/login-facilitator-430460260.webp",
+    artAlt: "Student organization officers preparing shared proposal documents",
     artCaption: "Student Organization Proposals",
     artSubcaption: "Attach clearance forms, monitor review status, and check school announcements.",
   },
@@ -327,12 +335,11 @@ export function MetisLogin({
         </p>
       </main>
 
-      {/* Right Side: Clean Art Showcase */}
       <aside className="auth-split-art-col" aria-label="Workspace illustration">
         <div className="auth-art-stage">
           <img
-            src="/assets/img/illustrations/man-with-laptop.png"
-            alt="CampusSync workspace illustration"
+            src={meta.artSrc}
+            alt={meta.artAlt}
             className="auth-art-img"
           />
           <div className="auth-art-caption">
