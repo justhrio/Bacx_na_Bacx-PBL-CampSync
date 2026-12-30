@@ -183,9 +183,13 @@ export function MetisLogin({
       <main className="auth-split-form-col">
         <div className="auth-split-topbar">
           <div className="d-inline-flex align-items-center gap-2">
-            <span className="cs-brand-mark" aria-hidden="true">
-              C
-            </span>
+            <img
+              src="/assets/img/campussync-mark.svg"
+              alt="CampusSync"
+              width={30}
+              height={30}
+              className="flex-shrink-0"
+            />
             <span className="fs-5 fw-bold text-heading" style={{ letterSpacing: "-0.02em" }}>
               CampusSync
             </span>

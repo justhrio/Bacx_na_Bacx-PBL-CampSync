@@ -155,9 +155,13 @@ export function MetisShell({
               onClick={() => homeId && handleSelectNavItem(homeId)}
               aria-label={`CampusSync ${portalLabel}`}
             >
-              <span className="cs-brand-mark" aria-hidden="true">
-                C
-              </span>
+              <img
+                src="/assets/img/campussync-mark.svg"
+                alt="CampusSync"
+                width={30}
+                height={30}
+                className="flex-shrink-0"
+              />
               <span className="app-brand-text">CampusSync</span>
             </button>
 
@@ -268,9 +272,13 @@ export function MetisShell({
               </div>
             ) : (
               <div className="d-flex align-items-center gap-2 text-muted small min-w-0">
-                <span className="cs-brand-mark cs-brand-mark-sm d-xl-none" aria-hidden="true">
-                  C
-                </span>
+                <img
+                  src="/assets/img/campussync-mark.svg"
+                  alt=""
+                  width={24}
+                  height={24}
+                  className="d-xl-none flex-shrink-0"
+                />
                 <span className="fw-semibold text-heading text-truncate">{portalLabel}</span>
               </div>
             )}

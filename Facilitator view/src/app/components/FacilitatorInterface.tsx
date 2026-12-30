@@ -75,8 +75,21 @@ function StatusBadge({ status }: { status?: string }) {
       : s === "rejected"
       ? "bg-label-danger"
       : "bg-label-primary";
+  const dotCls =
+    s === "approved" || s === "completed"
+      ? "bg-success"
+      : s === "needs_revision" || s === "revision"
+      ? "bg-warning"
+      : s === "rejected"
+      ? "bg-danger"
+      : "bg-primary";
   const label = s === "needs_revision" || s === "revision" ? "Needs Revision" : s;
-  return <span className={`badge text-capitalize ${cls}`}>{label}</span>;
+  return (
+    <span className={`badge text-capitalize d-inline-flex align-items-center gap-1 ${cls}`}>
+      <span className={`cs-status-dot ${dotCls}`} aria-hidden="true" />
+      {label}
+    </span>
+  );
 }
 
 function getRevisionDeadlineLabel(eventDateStr?: string): string {
@@ -108,11 +121,12 @@ export function FacilitatorInterface({
   const [reportsBundle, setReportsBundle] = useState<EventReportsBundle | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // Submitted proposals filter & detail selection
+  // Submitted proposals filter & slide-over detail drawer selection
   const [submittedFilter, setSubmittedFilter] = useState<
     "all" | "pending" | "revision" | "approved" | "rejected"
   >("all");
   const [expandedEventId, setExpandedEventId] = useState<number | null>(null);
+  const [copiedHashId, setCopiedHashId] = useState<number | null>(null);
 
   // Proposal form & edit-resubmit state
   const [editingEvent, setEditingEvent] = useState<EventRecord | null>(null);
@@ -145,6 +159,15 @@ export function FacilitatorInterface({
   const replaceIndexRef = useRef<number | null>(null);
   const extractSeqRef = useRef(0);
   const extractAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (expandedEventId === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setExpandedEventId(null);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [expandedEventId]);
 
   useEffect(() => {
     if (currentUser?.organization && !editingEvent) {
@@ -547,35 +570,7 @@ export function FacilitatorInterface({
     });
   }, [events, submittedFilter, globalSearch]);
 
-  // ApexCharts configurations (100% live DB data)
-  const homeStatusChartOptions: ApexOptions = useMemo(
-    () => ({
-      chart: { type: "bar" },
-      series: [
-        {
-          name: "Proposals",
-          data: [pendingCount, approvedCount, revisionEvents.length, rejectedCount],
-        },
-      ],
-      xaxis: {
-        categories: ["Pending", "Approved", "Needs Revision", "Rejected"],
-      },
-      colors: ["#1b3b6f"],
-      plotOptions: {
-        bar: {
-          borderRadius: 4,
-          columnWidth: "42%",
-          distributed: false,
-        },
-      },
-      legend: { show: false },
-      dataLabels: { enabled: true },
-      grid: { borderColor: "#dfe3ea", strokeDashArray: 4 },
-      yaxis: { forceNiceScale: true, labels: { formatter: (v) => String(Math.round(v)) } },
-    }),
-    [pendingCount, approvedCount, revisionEvents.length, rejectedCount]
-  );
-
+  // ApexCharts configuration (Event Reports live DB data)
   const orgTurnoutChartOptions: ApexOptions = useMemo(() => {
     const rows = (reportsBundle?.rows || []).slice(0, 8);
     return {
@@ -908,31 +903,7 @@ export function FacilitatorInterface({
           {/* 3. Official Asia Pacific College (APC) School Calendar */}
           <ApcSchoolCalendarCard />
 
-          {/* 4. Proposal Clearance Pipeline */}
-          <div className="card">
-            <div className="card-header d-flex justify-content-between align-items-center">
-              <h2 className="h5 card-title mb-0">Proposal Clearance Pipeline</h2>
-              <button
-                type="button"
-                onClick={() => setActiveNav("submitted")}
-                className="btn btn-sm btn-outline-primary"
-              >
-                View All Proposals
-              </button>
-            </div>
-            <div className="card-body">
-              {events.length === 0 ? (
-                <div className="py-5 text-center text-muted small">
-                  <i className="bi bi-bar-chart fs-2 d-block mb-2 opacity-50" />
-                  Submit your first event proposal to populate your clearance pipeline.
-                </div>
-              ) : (
-                <MetisApexChart options={homeStatusChartOptions} height={260} />
-              )}
-            </div>
-          </div>
-
-          {/* Action Required: Revision Deadlines */}
+          {/* 4. Action Required: Revision Deadlines */}
           <div className="card">
             <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
               <h2 className="h5 card-title mb-0">Action Required: Revision Deadlines</h2>
@@ -1477,210 +1448,471 @@ export function FacilitatorInterface({
         </div>
       )}
 
-      {/* ── TAB 3: SUBMITTED PROPOSALS (METIS ORDERS.HTML DATA TABLE + EXPANDED RECEIPT) ── */}
-      {activeNav === "submitted" && (
-        <div className="d-flex flex-column gap-4">
-          {formSuccess && (
-            <div className="alert alert-success d-flex align-items-center justify-content-between mb-0">
-              <span>
-                <i className="bi bi-check-circle me-2" aria-hidden="true" />
-                {formSuccess}
-              </span>
-              <button
-                type="button"
-                className="btn-close"
-                onClick={() => setFormSuccess("")}
-                aria-label="Dismiss"
-              />
-            </div>
-          )}
+      {/* ── TAB 3: SUBMITTED PROPOSALS (STRIPE / LINEAR CLEAN TABLE + SLIDE-OVER DRAWER) ── */}
+      {activeNav === "submitted" && (() => {
+        const inspectedProposal =
+          expandedEventId != null
+            ? events.find((ev) => ev.event_id === expandedEventId) || null
+            : null;
+        const inspectedDecoded = inspectedProposal
+          ? decodeProposalDescription(inspectedProposal.description)
+          : null;
+        const inspectedNeedsRev = inspectedProposal
+          ? isRevisionStatus(inspectedProposal.status)
+          : false;
+        const inspectedApproved = inspectedProposal
+          ? inspectedProposal.status === "approved" || inspectedProposal.status === "completed"
+          : false;
+        const inspectedRouting = inspectedProposal
+          ? getEventBudgetDeclaration(inspectedProposal)
+          : "no_budget";
 
-          <div className="card">
-            <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-              <div className="btn-group btn-group-sm flex-wrap" role="group">
-                {(
-                  [
-                    ["all", `All (${events.length})`],
-                    ["pending", `Pending (${pendingCount})`],
-                    ["revision", `Revision (${revisionEvents.length})`],
-                    ["approved", `Approved (${approvedCount})`],
-                    ["rejected", `Rejected (${rejectedCount})`],
-                  ] as const
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setSubmittedFilter(key)}
-                    className={`btn ${
-                      submittedFilter === key ? "btn-primary" : "btn-outline-secondary"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
+        const handleCopyHash = async (evId: number, hash: string) => {
+          try {
+            await navigator.clipboard.writeText(hash);
+            setCopiedHashId(evId);
+            window.setTimeout(() => setCopiedHashId(null), 1800);
+          } catch {
+            // Ignore clipboard permission errors
+          }
+        };
+
+        return (
+          <div className="d-flex flex-column gap-4">
+            {formSuccess && (
+              <div className="alert alert-success py-2 px-3 small d-flex align-items-center justify-content-between mb-0">
+                <span>
+                  <i className="bx bx-check-circle me-2" aria-hidden="true" />
+                  {formSuccess}
+                </span>
+                <button
+                  type="button"
+                  className="btn-close btn-sm"
+                  onClick={() => setFormSuccess("")}
+                  aria-label="Dismiss"
+                />
               </div>
-              <span className="small text-muted">{filteredSubmitted.length} shown</span>
+            )}
+
+            {/* Compact 4-Cell Summary Strip */}
+            <div className="cs-metric-strip" aria-label="Submitted proposals summary">
+              <div className="cs-metric-cell">
+                <div className="cs-metric-label">Total Submitted</div>
+                <div className="cs-metric-value">{events.length}</div>
+                <div className="cs-metric-sub">All proposals</div>
+              </div>
+              <div className="cs-metric-cell">
+                <div className="cs-metric-label">Pending Review</div>
+                <div className="cs-metric-value">{pendingCount}</div>
+                <div className="cs-metric-sub">Awaiting decision</div>
+              </div>
+              <div className="cs-metric-cell">
+                <div className="cs-metric-label">Needs Revision</div>
+                <div className="cs-metric-value text-warning-emphasis">{revisionEvents.length}</div>
+                <div className="cs-metric-sub">Action required</div>
+              </div>
+              <div className="cs-metric-cell">
+                <div className="cs-metric-label">Approved</div>
+                <div className="cs-metric-value text-success">{approvedCount}</div>
+                <div className="cs-metric-sub">Cleared &amp; endorsed</div>
+              </div>
             </div>
 
-            <div className="card-body p-0">
-              {filteredSubmitted.length === 0 ? (
-                <div className="p-5 text-center text-muted">
-                  <i className="bi bi-folder2 fs-2 d-block mb-2 opacity-50" />
-                  <div className="fw-medium text-body">No proposals match this filter</div>
-                  <div className="small">Use Submit Proposal to create a new event submission.</div>
-                </div>
-              ) : (
-                <div className="table-responsive">
-                  <table className="table table-hover align-middle mb-0">
-                    <thead className="table-light">
-                      <tr>
-                        <th>Event Proposal</th>
-                        <th>Schedule &amp; Venue</th>
-                        <th>Routing</th>
-                        <th>Files</th>
-                        <th>Status</th>
-                        <th className="text-end">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredSubmitted.map((item) => {
-                        const decoded = decodeProposalDescription(item.description);
-                        const needsRev = isRevisionStatus(item.status);
-                        const routing = getEventBudgetDeclaration(item);
-                        const isApproved =
-                          item.status === "approved" || item.status === "completed";
-                        const isOpen = expandedEventId === item.event_id;
+            {/* Clean Full-Width Submissions Table Card */}
+            <div className="card">
+              <div className="card-header d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <ul className="nav nav-pills flex-wrap gap-1" role="tablist" aria-label="Filter proposals by status">
+                  {(
+                    [
+                      ["all", "All", events.length],
+                      ["pending", "Pending", pendingCount],
+                      ["revision", "Needs Revision", revisionEvents.length],
+                      ["approved", "Approved", approvedCount],
+                      ["rejected", "Rejected", rejectedCount],
+                    ] as const
+                  ).map(([key, label, count]) => {
+                    const active = submittedFilter === key;
+                    return (
+                      <li className="nav-item" key={key} role="presentation">
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => setSubmittedFilter(key)}
+                          className={`nav-link py-1 px-3 small fw-medium ${
+                            active ? "active" : "text-secondary"
+                          }`}
+                        >
+                          {label}
+                          <span
+                            className={`badge rounded-pill ms-2 tabular-nums ${
+                              active ? "bg-white text-primary" : "bg-label-secondary"
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
 
-                        return (
-                          <>
-                            <tr key={item.event_id}>
-                              <td>
-                                <div className="fw-semibold small">{item.title}</div>
-                                <div className="text-muted" style={{ fontSize: "0.75rem" }}>
-                                  {item.organization || "Student Organization"}
+                <span className="small text-muted tabular-nums">
+                  Showing {filteredSubmitted.length} of {events.length}
+                </span>
+              </div>
+
+              <div className="card-body p-0">
+                {filteredSubmitted.length === 0 ? (
+                  <div className="py-5 px-3 text-center">
+                    <div className="fw-semibold text-heading mb-1">
+                      {events.length === 0
+                        ? "No event proposals submitted yet"
+                        : "No proposals match this filter"}
+                    </div>
+                    <p className="small text-muted mb-3">
+                      {events.length === 0
+                        ? "Attach your signed Activity Proposal Form to submit your first event."
+                        : "Switch status tabs or clear the search bar to see other submissions."}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        resetForm();
+                        setActiveNav("submit");
+                      }}
+                      className="btn btn-sm btn-primary"
+                    >
+                      Submit Proposal
+                    </button>
+                  </div>
+                ) : (
+                  <div className="table-responsive">
+                    <table className="table table-hover align-middle mb-0">
+                      <thead>
+                        <tr>
+                          <th className="ps-4">Proposal</th>
+                          <th>Schedule &amp; Venue</th>
+                          <th>Routing</th>
+                          <th>Status</th>
+                          <th className="text-end pe-4">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredSubmitted.map((item) => {
+                          const decoded = decodeProposalDescription(item.description);
+                          const needsRev = isRevisionStatus(item.status);
+                          const routing = getEventBudgetDeclaration(item);
+                          const isSelected = expandedEventId === item.event_id;
+
+                          return (
+                            <tr
+                              key={item.event_id}
+                              onClick={() => setExpandedEventId(item.event_id)}
+                              className={isSelected ? "table-active" : undefined}
+                              style={{ cursor: "pointer" }}
+                            >
+                              <td className="ps-4">
+                                <div className="d-flex align-items-center gap-2">
+                                  <span className="fw-semibold small text-heading">
+                                    {item.title}
+                                  </span>
+                                  <span
+                                    className="font-monospace text-muted"
+                                    style={{ fontSize: "0.72rem" }}
+                                  >
+                                    #{item.event_id}
+                                  </span>
+                                </div>
+                                <div
+                                  className="text-muted d-flex flex-wrap align-items-center gap-2 mt-1"
+                                  style={{ fontSize: "0.78rem" }}
+                                >
+                                  <span>{item.organization || "Student Organization"}</span>
+                                  {decoded.files.length > 0 && (
+                                    <span className="text-muted">
+                                      &middot; {decoded.files.length}{" "}
+                                      {decoded.files.length === 1 ? "file" : "files"}
+                                    </span>
+                                  )}
                                 </div>
                               </td>
                               <td className="small">
-                                <div>{formatEventDateDisplay(item.event_date)}</div>
-                                <div className="text-muted" style={{ fontSize: "0.75rem" }}>
-                                  {item.start_time || "--"} – {item.end_time || "--"} &middot;{" "}
-                                  {item.venue || "No venue"}
+                                <div className="fw-medium text-heading tabular-nums">
+                                  {formatEventDateDisplay(item.event_date)}
+                                </div>
+                                <div className="text-muted" style={{ fontSize: "0.78rem" }}>
+                                  <span className="tabular-nums">
+                                    {item.start_time || "--"} – {item.end_time || "--"}
+                                  </span>{" "}
+                                  &middot; {item.venue || "No venue"}
                                 </div>
                               </td>
                               <td>
-                                <span className="badge bg-light text-secondary border">
+                                <span className="badge bg-label-secondary">
                                   {routing === "with_budget" ? "With-Budget" : "No-Budget"}
                                 </span>
-                              </td>
-                              <td className="small text-muted">
-                                <i className="bi bi-paperclip me-1" />
-                                {decoded.files.length}
                               </td>
                               <td>
                                 <StatusBadge status={item.status} />
                               </td>
-                              <td className="text-end">
-                                <div className="d-inline-flex gap-1">
+                              <td
+                                className="text-end pe-4"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <div className="d-inline-flex align-items-center gap-2">
                                   {needsRev && (
                                     <button
                                       type="button"
                                       onClick={() => handleStartEditProposal(item)}
-                                      className="btn btn-sm btn-primary"
+                                      className="btn btn-sm btn-primary py-0 px-2"
+                                      style={{ fontSize: "0.78rem", height: 28 }}
                                     >
-                                      <i className="bi bi-pencil me-1" /> Edit &amp; Resubmit
+                                      Edit &amp; Resubmit
                                     </button>
                                   )}
                                   <button
                                     type="button"
-                                    onClick={() =>
-                                      setExpandedEventId(isOpen ? null : item.event_id)
-                                    }
-                                    className="btn btn-sm btn-outline-secondary"
+                                    onClick={() => setExpandedEventId(item.event_id)}
+                                    className="btn btn-sm btn-outline-secondary py-0 px-2"
+                                    style={{ fontSize: "0.78rem", height: 28 }}
                                   >
-                                    {isOpen ? "Hide" : "Details"}
+                                    Inspect
                                   </button>
                                 </div>
                               </td>
                             </tr>
-
-                            {isOpen && (
-                              <tr key={`${item.event_id}-detail`} className="table-light">
-                                <td colSpan={6} className="p-3 p-md-4">
-                                  <div className="d-flex flex-column gap-3">
-                                    {decoded.cleanDescription && (
-                                      <p className="small mb-0 text-body">
-                                        {decoded.cleanDescription}
-                                      </p>
-                                    )}
-
-                                    {decoded.files.length > 0 && (
-                                      <div className="d-flex flex-wrap gap-2">
-                                        {decoded.files.map((att, idx) => (
-                                          <button
-                                            key={`${item.event_id}-att-${idx}`}
-                                            type="button"
-                                            onClick={() => {
-                                              const url = carriedAttachmentToBlobUrl(att);
-                                              if (url)
-                                                window.open(url, "_blank", "noopener,noreferrer");
-                                            }}
-                                            className="btn btn-sm btn-outline-primary bg-white"
-                                          >
-                                            <i className="bi bi-paperclip me-1" />
-                                            {att.name}{" "}
-                                            <i className="bi bi-box-arrow-up-right ms-1" />
-                                          </button>
-                                        ))}
-                                      </div>
-                                    )}
-
-                                    {needsRev && (
-                                      <div className="alert alert-warning mb-0 small">
-                                        <div className="fw-semibold mb-1">
-                                          Reviewer Revision Notes
-                                        </div>
-                                        <div style={{ whiteSpace: "pre-line" }}>
-                                          {item.admin_feedback ||
-                                            "Updates requested before endorsement."}
-                                        </div>
-                                      </div>
-                                    )}
-
-                                    {/* RA 8792 Signed Endorsement Receipt (ZERO Mobile App Badge) */}
-                                    {isApproved && (
-                                      <div className="alert alert-success mb-0 small d-flex flex-column gap-2">
-                                        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                                          <span className="fw-semibold">
-                                            <i className="bi bi-shield-check me-1" />
-                                            Institutional Clearance Endorsement
-                                          </span>
-                                          <span className="badge bg-success">RA 8792 Signed</span>
-                                        </div>
-                                        {item.clearance_hash && (
-                                          <div className="font-monospace bg-white border border-success-subtle rounded p-2 text-break text-body">
-                                            SHA-256: {item.clearance_hash}
-                                          </div>
-                                        )}
-                                        <div className="text-success-emphasis">
-                                          Endorsed and cleared for institutional event scheduling.
-                                        </div>
-                                      </div>
-                                    )}
-                                  </div>
-                                </td>
-                              </tr>
-                            )}
-                          </>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
+
+            {/* Right-Side Slide-Over Proposal Detail Drawer (Stripe / Linear Pattern) */}
+            {inspectedProposal && inspectedDecoded && (
+              <div
+                className="cs-drawer-backdrop"
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Proposal details for ${inspectedProposal.title}`}
+                onClick={() => setExpandedEventId(null)}
+              >
+                <div
+                  className="cs-drawer-panel"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="cs-drawer-header">
+                    <div className="d-flex align-items-center gap-2 min-w-0">
+                      <span className="font-monospace small text-muted">
+                        #{inspectedProposal.event_id}
+                      </span>
+                      <StatusBadge status={inspectedProposal.status} />
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-close"
+                      onClick={() => setExpandedEventId(null)}
+                      aria-label="Close proposal details"
+                    />
+                  </div>
+
+                  <div className="cs-drawer-body d-flex flex-column gap-4">
+                    {/* Proposal Header */}
+                    <div>
+                      <h2 className="h5 fw-bold text-heading mb-1">
+                        {inspectedProposal.title}
+                      </h2>
+                      <div className="small text-muted">
+                        {inspectedProposal.organization || "Student Organization"}
+                      </div>
+                    </div>
+
+                    {/* Reviewer Revision Remarks */}
+                    {inspectedNeedsRev && (
+                      <div className="alert alert-warning mb-0 small">
+                        <div className="fw-semibold mb-1">Reviewer Revision Notes</div>
+                        <div style={{ whiteSpace: "pre-line" }}>
+                          {inspectedProposal.admin_feedback ||
+                            "Updates requested before clearance endorsement."}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* RA 8792 Signed Endorsement Receipt */}
+                    {inspectedApproved && (
+                      <div className="border border-success-subtle rounded p-3 bg-light small d-flex flex-column gap-2">
+                        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                          <span className="fw-semibold text-success">
+                            Institutional Clearance Endorsement
+                          </span>
+                          <span className="badge bg-label-success">RA 8792 Signed</span>
+                        </div>
+                        {inspectedProposal.clearance_hash && (
+                          <div>
+                            <div className="d-flex justify-content-between align-items-center mb-1">
+                              <span className="text-muted" style={{ fontSize: "0.75rem" }}>
+                                Verification Hash (SHA-256)
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleCopyHash(
+                                    inspectedProposal.event_id,
+                                    inspectedProposal.clearance_hash!
+                                  )
+                                }
+                                className="btn btn-sm btn-link p-0 text-decoration-none small"
+                              >
+                                {copiedHashId === inspectedProposal.event_id ? "Copied" : "Copy"}
+                              </button>
+                            </div>
+                            <div
+                              className="font-monospace bg-white border rounded p-2 text-break text-heading"
+                              style={{ fontSize: "0.75rem" }}
+                            >
+                              {inspectedProposal.clearance_hash}
+                            </div>
+                          </div>
+                        )}
+                        <div className="text-muted" style={{ fontSize: "0.78rem" }}>
+                          Endorsed and cleared for institutional event scheduling.
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Structured Key-Value Event Details */}
+                    <div className="border rounded overflow-hidden">
+                      <div className="row g-0">
+                        <div className="col-6 p-3 border-end border-bottom">
+                          <div className="cs-metric-label mb-1">Event Date</div>
+                          <div className="small fw-semibold text-heading tabular-nums">
+                            {formatEventDateDisplay(inspectedProposal.event_date)}
+                          </div>
+                        </div>
+                        <div className="col-6 p-3 border-bottom">
+                          <div className="cs-metric-label mb-1">Time</div>
+                          <div className="small fw-semibold text-heading tabular-nums">
+                            {inspectedProposal.start_time || "--"} –{" "}
+                            {inspectedProposal.end_time || "--"}
+                          </div>
+                        </div>
+                        <div className="col-6 p-3 border-end">
+                          <div className="cs-metric-label mb-1">Venue</div>
+                          <div className="small fw-semibold text-heading">
+                            {inspectedProposal.venue || "Unspecified"}
+                          </div>
+                        </div>
+                        <div className="col-6 p-3">
+                          <div className="cs-metric-label mb-1">Routing &amp; Crowd</div>
+                          <div className="small fw-semibold text-heading">
+                            {inspectedRouting === "with_budget" ? "With-Budget" : "No-Budget"}
+                            {inspectedProposal.proposed_attendees
+                              ? ` · ${inspectedProposal.proposed_attendees}`
+                              : ""}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Description */}
+                    {inspectedDecoded.cleanDescription && (
+                      <div>
+                        <div className="cs-metric-label mb-2">Description &amp; Objectives</div>
+                        <p className="small text-secondary mb-0" style={{ lineHeight: 1.6 }}>
+                          {inspectedDecoded.cleanDescription}
+                        </p>
+                      </div>
+                    )}
+
+                    {/* Registration Link */}
+                    {(inspectedProposal.external_registration_link ||
+                      inspectedProposal.registration_link) && (
+                      <div>
+                        <div className="cs-metric-label mb-1">Registration Link</div>
+                        <a
+                          href={
+                            inspectedProposal.external_registration_link ||
+                            inspectedProposal.registration_link
+                          }
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="small text-break"
+                        >
+                          {inspectedProposal.external_registration_link ||
+                            inspectedProposal.registration_link}
+                        </a>
+                      </div>
+                    )}
+
+                    {/* Attached Files */}
+                    <div>
+                      <div className="cs-metric-label mb-2">
+                        Attached Documents ({inspectedDecoded.files.length})
+                      </div>
+                      {inspectedDecoded.files.length === 0 ? (
+                        <div className="small text-muted border rounded p-3 bg-light">
+                          No attached document previews stored on this record.
+                        </div>
+                      ) : (
+                        <div className="border rounded overflow-hidden">
+                          {inspectedDecoded.files.map((att, idx) => (
+                            <div
+                              key={`${inspectedProposal.event_id}-att-${idx}`}
+                              className={`p-2 px-3 d-flex align-items-center justify-content-between gap-2 bg-white${
+                                idx > 0 ? " border-top" : ""
+                              }`}
+                            >
+                              <span className="small fw-medium text-heading text-truncate">
+                                {att.name}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const url = carriedAttachmentToBlobUrl(att);
+                                  if (url) window.open(url, "_blank", "noopener,noreferrer");
+                                }}
+                                className="btn btn-sm btn-outline-primary py-0 px-2 flex-shrink-0"
+                                style={{ fontSize: "0.78rem", height: 26 }}
+                              >
+                                Open
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="cs-drawer-footer">
+                    {inspectedNeedsRev && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExpandedEventId(null);
+                          handleStartEditProposal(inspectedProposal);
+                        }}
+                        className="btn btn-sm btn-primary me-auto"
+                      >
+                        Edit &amp; Resubmit Proposal
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setExpandedEventId(null)}
+                      className="btn btn-sm btn-outline-secondary"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ── TAB 4: EVENT REPORTS (UC-07 ORG-SCOPED READ-ONLY WITH APEXCHARTS) ── */}
       {activeNav === "reports" && (

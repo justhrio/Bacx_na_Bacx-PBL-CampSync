@@ -709,12 +709,64 @@ h6,
   padding-top: 1.125rem;
 }
 
-/* Status dot indicator for Resend/Postmark-style Mailing List table */
+/* Status dot indicator for Resend/Postmark-style tables */
 .cs-status-dot {
   display: inline-block;
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Stripe / Linear style right-side slide-over detail drawer */
+.cs-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1090;
+  background-color: rgba(34, 48, 62, 0.42);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.cs-drawer-panel {
+  width: 100%;
+  max-width: 34rem;
+  height: 100%;
+  background-color: #ffffff;
+  box-shadow: -0.5rem 0 2rem rgba(34, 48, 62, 0.18);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cs-drawer-header {
+  padding: 1.125rem 1.5rem;
+  border-bottom: 1px solid #eceef1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
+.cs-drawer-body {
+  padding: 1.5rem;
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+
+.cs-drawer-body > * {
+  flex-shrink: 0;
+}
+
+.cs-drawer-footer {
+  padding: 1rem 1.5rem;
+  border-top: 1px solid #eceef1;
+  background-color: #fafbfc;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
   flex-shrink: 0;
 }
 
