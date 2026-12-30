@@ -234,16 +234,10 @@ export function CoordinatorInterface({
   const [annError, setAnnError] = useState("");
   const [annSuccess, setAnnSuccess] = useState("");
 
-  // Approvals UC-04 state (Twitch-style Split Review Workspace + RAMS Table View toggle)
+  // Approvals UC-04 state (fresh Metis table + detail inspection)
   const [reviewFilter, setReviewFilter] = useState<"PENDING" | "ALL">("PENDING");
   const [tierFilter, setTierFilter] = useState<"ALL" | "P1" | "P2" | "P3">("ALL");
-  const [approvalsLayout, setApprovalsLayout] = useState<"split" | "table">("split");
-  const [queueRailCollapsed, setQueueRailCollapsed] = useState(false);
   const [inspectingEventId, setInspectingEventId] = useState<number | null>(null);
-  const [acctSortCol, setAcctSortCol] = useState<"id" | "name" | "org" | "proposals">("name");
-  const [acctSortDir, setAcctSortDir] = useState<"asc" | "desc">("asc");
-  const [engSortCol, setEngSortCol] = useState<"title" | "views" | "answered" | "unread" | "date">("date");
-  const [engSortDir, setEngSortDir] = useState<"asc" | "desc">("desc");
   const [triageMap, setTriageMap] = useState<Record<string, TriageResult>>(() =>
     aiLocalCache.getTriages()
   );
@@ -432,15 +426,13 @@ export function CoordinatorInterface({
     });
   }, [events, pendingReviewEvents, reviewFilter, tierFilter, triageMap, globalSearch]);
 
-  const selectedEvent = useMemo(() => {
-    if (inspectingEventId !== null) {
-      return events.find((e) => e.event_id === inspectingEventId) ?? null;
-    }
-    if (approvalsLayout === "split" && triagedEvents.length > 0) {
-      return triagedEvents[0];
-    }
-    return null;
-  }, [events, inspectingEventId, approvalsLayout, triagedEvents]);
+  const selectedEvent = useMemo(
+    () =>
+      inspectingEventId !== null
+        ? events.find((e) => e.event_id === inspectingEventId) ?? null
+        : null,
+    [events, inspectingEventId]
+  );
 
   // Auto-run priority queueing on load for unrecorded pending events
   useEffect(() => {
@@ -879,58 +871,22 @@ export function CoordinatorInterface({
     }
   };
 
-  const toggleAcctSort = (col: "id" | "name" | "org" | "proposals") => {
-    if (acctSortCol === col) setAcctSortDir((d) => (d === "asc" ? "desc" : "asc"));
-    else {
-      setAcctSortCol(col);
-      setAcctSortDir(col === "proposals" ? "desc" : "asc");
-    }
-  };
-
-  const filteredFacilitators = useMemo(() => {
-    const base = filterFacilitatorRegistry(facilitatorAccounts, globalSearch);
-    return [...base].sort((a, b) => {
-      let cmp = 0;
-      if (acctSortCol === "id") cmp = String(a.id).localeCompare(String(b.id));
-      else if (acctSortCol === "name") cmp = a.full_name.localeCompare(b.full_name);
-      else if (acctSortCol === "org") cmp = a.organization.localeCompare(b.organization);
-      else cmp = a.proposalsCount - b.proposalsCount;
-      return acctSortDir === "asc" ? cmp : -cmp;
-    });
-  }, [facilitatorAccounts, globalSearch, acctSortCol, acctSortDir]);
-
-  const toggleEngSort = (col: "title" | "views" | "answered" | "unread" | "date") => {
-    if (engSortCol === col) setEngSortDir((d) => (d === "asc" ? "desc" : "asc"));
-    else {
-      setEngSortCol(col);
-      setEngSortDir(col === "title" ? "asc" : "desc");
-    }
-  };
+  const filteredFacilitators = useMemo(
+    () => filterFacilitatorRegistry(facilitatorAccounts, globalSearch),
+    [facilitatorAccounts, globalSearch]
+  );
 
   const engagementRows = useMemo(() => {
     const rows = reportsBundle?.rows || [];
     const q = globalSearch.trim().toLowerCase();
-    const filtered = !q
-      ? rows
-      : rows.filter(
-          (r) =>
-            r.title.toLowerCase().includes(q) ||
-            r.organization.toLowerCase().includes(q) ||
-            r.status.toLowerCase().includes(q)
-        );
-    return [...filtered].sort((a, b) => {
-      let cmp = 0;
-      if (engSortCol === "title") cmp = a.title.localeCompare(b.title);
-      else if (engSortCol === "views") {
-        const va = Math.max(a.dispatchedRecipients, a.targetAttendees, a.responsesCount);
-        const vb = Math.max(b.dispatchedRecipients, b.targetAttendees, b.responsesCount);
-        cmp = va - vb;
-      } else if (engSortCol === "answered") cmp = a.responsesCount - b.responsesCount;
-      else if (engSortCol === "unread") cmp = a.unreadCount - b.unreadCount;
-      else cmp = (new Date(a.eventDate || 0).getTime() || 0) - (new Date(b.eventDate || 0).getTime() || 0);
-      return engSortDir === "asc" ? cmp : -cmp;
-    });
-  }, [reportsBundle, globalSearch, engSortCol, engSortDir]);
+    if (!q) return rows;
+    return rows.filter(
+      (r) =>
+        r.title.toLowerCase().includes(q) ||
+        r.organization.toLowerCase().includes(q) ||
+        r.status.toLowerCase().includes(q)
+    );
+  }, [reportsBundle, globalSearch]);
 
   // ApexCharts Options (100% live DB data)
   const homeOverviewChartOptions: ApexOptions = useMemo(() => {
@@ -1081,10 +1037,10 @@ export function CoordinatorInterface({
     activeNav === "engagement";
 
   const searchPlaceholderMap: Partial<Record<AdminNav, string>> = {
-    approvals: "Filter proposals",
-    mailing: "Filter mailing lists",
-    accounts: "Filter facilitators",
-    engagement: "Filter events",
+    approvals: "Search proposals, organizations, or venues...",
+    mailing: "Search mailing list emails or departments...",
+    accounts: "Search facilitator name or student organization...",
+    engagement: "Search events or organizations...",
   };
 
   const selectedDecoded = selectedEvent
@@ -1123,48 +1079,6 @@ export function CoordinatorInterface({
       searchValue={searchEnabled ? globalSearch : undefined}
       onSearchChange={searchEnabled ? setGlobalSearch : undefined}
       searchPlaceholder={searchPlaceholderMap[activeNav] || "Search..."}
-      headerStats={[
-        {
-          label: "Pending",
-          value: pendingReviewEvents.length,
-          tone: "primary",
-          onClick: () => {
-            setReviewFilter("PENDING");
-            setTierFilter("ALL");
-            setActiveNav("approvals");
-          },
-          title: "Open pending approval queue",
-        },
-        {
-          label: "P1 Urgent",
-          value: p1UrgentCount,
-          tone: p1UrgentCount > 0 ? "danger" : "default",
-          onClick: () => {
-            setReviewFilter("PENDING");
-            setTierFilter("P1");
-            setActiveNav("approvals");
-          },
-          title: "Filter P1 urgent proposals",
-        },
-        {
-          label: "Approved",
-          value: approvedEvents.length,
-          tone: "success",
-          onClick: () => {
-            setReviewFilter("ALL");
-            setTierFilter("ALL");
-            setActiveNav("approvals");
-          },
-          title: "View all proposals",
-        },
-        {
-          label: "Lists",
-          value: activeAliasesCount,
-          tone: "default",
-          onClick: () => setActiveNav("mailing"),
-          title: "Manage institutional mailing lists",
-        },
-      ]}
       pageTitle={pageMeta[activeNav].title}
       pageSubtitle={pageMeta[activeNav].subtitle}
       breadcrumbs={
@@ -1220,102 +1134,144 @@ export function CoordinatorInterface({
         </div>
       )}
 
-      {/* ── TAB 1: HOME (RAMS STATUS BANNER + CLICKABLE METRIC STRIP + APEXCHARTS + UC-06) ── */}
+      {/* ── TAB 1: HOME (SNEAT DASHBOARD + APEXCHARTS + UC-06) ── */}
       {activeNav === "home" && (
-        <div className="d-flex flex-column gap-3">
-          {/* RAMS-Style Contextual Status Banner */}
-          <div
-            className={`cs-status-banner ${
-              p1UrgentCount > 0 ? "cs-status-banner-warning" : "cs-status-banner-navy"
-            }`}
-            role="status"
-          >
-            <div className="d-flex align-items-center gap-2">
-              <i
-                className={`bx ${
-                  p1UrgentCount > 0 ? "bx-time-five" : "bx-check-shield"
-                } fs-5 flex-shrink-0`}
-                aria-hidden="true"
-              />
-              <span>
-                AY 2026–2027, Term 2 ·{" "}
-                <strong>{pendingReviewEvents.length}</strong> proposal
-                {pendingReviewEvents.length === 1 ? "" : "s"} awaiting SAO clearance
-                {p1UrgentCount > 0 ? ` (${p1UrgentCount} P1 urgent within 96h)` : ""}.
-              </span>
+        <div className="d-flex flex-column gap-4">
+          {/* Authentic Sneat 8/4 Overview Row */}
+          <div className="row g-4">
+            <div className="col-lg-8">
+              <div className="card h-100">
+                <div className="d-flex align-items-center row h-100">
+                  <div className="col-sm-7">
+                    <div className="card-body">
+                      <h2 className="card-title text-primary mb-2">
+                        Student Activities Office Clearance Queue
+                      </h2>
+                      <p className="mb-3 small text-muted">
+                        Currently tracking{" "}
+                        <span className="fw-semibold text-heading tabular-nums">
+                          {pendingReviewEvents.length} pending
+                        </span>{" "}
+                        proposals ({p1UrgentCount} urgent P1) and{" "}
+                        <span className="fw-semibold text-heading tabular-nums">
+                          {approvedEvents.length} approved
+                        </span>{" "}
+                        campus events across {facilitatorAccounts.length} registered facilitators.
+                      </p>
+                      <div className="d-flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setActiveNav("approvals")}
+                          className="btn btn-sm btn-primary"
+                        >
+                          Open Pending Queue
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveNav("surveys")}
+                          className="btn btn-sm btn-outline-primary"
+                        >
+                          Manage Surveys
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="col-sm-5 text-center text-sm-end align-self-end">
+                    <div className="card-body pb-0 px-0 px-md-4">
+                      <img
+                        src="/assets/img/illustrations/man-with-laptop.png"
+                        height={138}
+                        alt="Admin workspace illustration"
+                        style={{ maxWidth: "100%", height: "auto", maxHeight: 145 }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div className="d-flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setActiveNav("approvals")}
-                className={`btn btn-sm ${
-                  p1UrgentCount > 0 ? "btn-dark" : "btn-light text-dark fw-semibold"
-                }`}
-              >
-                Open Pending Queue
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveNav("surveys")}
-                className={`btn btn-sm ${
-                  p1UrgentCount > 0 ? "btn-outline-dark" : "btn-outline-light"
-                }`}
-              >
-                Manage Surveys
-              </button>
-            </div>
-          </div>
 
-          {/* Twitch-Style Clickable 4-Cell Summary Strip */}
-          <div className="cs-metric-strip" aria-label="Coordinator operational counters">
-            <button
-              type="button"
-              className="cs-metric-cell"
-              onClick={() => {
-                setReviewFilter("PENDING");
-                setTierFilter("ALL");
-                setActiveNav("approvals");
-              }}
-            >
-              <div className="cs-metric-label">Pending Review</div>
-              <div className="cs-metric-value text-primary">{pendingReviewEvents.length}</div>
-              <div className="cs-metric-sub">Open split review queue &rarr;</div>
-            </button>
-            <button
-              type="button"
-              className="cs-metric-cell"
-              onClick={() => {
-                setReviewFilter("PENDING");
-                setTierFilter("P1");
-                setActiveNav("approvals");
-              }}
-            >
-              <div className="cs-metric-label">P1 Urgent (&le;96h)</div>
-              <div className="cs-metric-value text-danger">{p1UrgentCount}</div>
-              <div className="cs-metric-sub">Priority lead time</div>
-            </button>
-            <button
-              type="button"
-              className="cs-metric-cell"
-              onClick={() => {
-                setReviewFilter("ALL");
-                setTierFilter("ALL");
-                setActiveNav("approvals");
-              }}
-            >
-              <div className="cs-metric-label">Approved Events</div>
-              <div className="cs-metric-value text-success">{approvedEvents.length}</div>
-              <div className="cs-metric-sub">RA 8792 SHA-256 sealed</div>
-            </button>
-            <button
-              type="button"
-              className="cs-metric-cell"
-              onClick={() => setActiveNav("accounts")}
-            >
-              <div className="cs-metric-label">Facilitators</div>
-              <div className="cs-metric-value">{facilitatorAccounts.length}</div>
-              <div className="cs-metric-sub">School-issued accounts</div>
-            </button>
+            <div className="col-lg-4">
+              <div className="row g-3 h-100">
+                <div className="col-6">
+                  <div className="card h-100">
+                    <div className="card-body p-3">
+                      <div className="d-flex align-items-center justify-content-between mb-2">
+                        <img
+                          src="/assets/img/icons/unicons/wallet-info.png"
+                          alt=""
+                          width={32}
+                          height={32}
+                          className="rounded"
+                        />
+                        <span className="badge bg-label-primary">Queue</span>
+                      </div>
+                      <span className="d-block small text-muted mb-1">Pending Review</span>
+                      <div className="h4 mb-0 fw-bold tabular-nums">
+                        {pendingReviewEvents.length}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div className="col-6">
+                  <div className="card h-100">
+                    <div className="card-body p-3">
+                      <div className="d-flex align-items-center justify-content-between mb-2">
+                        <img
+                          src="/assets/img/icons/unicons/cc-primary.png"
+                          alt=""
+                          width={32}
+                          height={32}
+                          className="rounded"
+                        />
+                        <span className="badge bg-label-danger">Urgent</span>
+                      </div>
+                      <span className="d-block small text-muted mb-1">P1 Urgent</span>
+                      <div className="h4 mb-0 fw-bold tabular-nums text-danger">
+                        {p1UrgentCount}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div className="col-6">
+                  <div className="card h-100">
+                    <div className="card-body p-3">
+                      <div className="d-flex align-items-center justify-content-between mb-2">
+                        <img
+                          src="/assets/img/icons/unicons/chart-success.png"
+                          alt=""
+                          width={32}
+                          height={32}
+                          className="rounded"
+                        />
+                        <span className="badge bg-label-success">Sealed</span>
+                      </div>
+                      <span className="d-block small text-muted mb-1">Approved</span>
+                      <div className="h4 mb-0 fw-bold tabular-nums">{approvedEvents.length}</div>
+                    </div>
+                  </div>
+                </div>
+                <div className="col-6">
+                  <div className="card h-100">
+                    <div className="card-body p-3">
+                      <div className="d-flex align-items-center justify-content-between mb-2">
+                        <img
+                          src="/assets/img/icons/unicons/chart.png"
+                          alt=""
+                          width={32}
+                          height={32}
+                          className="rounded"
+                        />
+                        <span className="badge bg-label-secondary">Active</span>
+                      </div>
+                      <span className="d-block small text-muted mb-1">Facilitators</span>
+                      <div className="h4 mb-0 fw-bold tabular-nums">
+                        {facilitatorAccounts.length}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
           {/* 8/4 Metis Overview Row: ApexCharts Engagement Overview + Announcements Activity Feed */}
@@ -1461,55 +1417,496 @@ export function CoordinatorInterface({
         </div>
       )}
 
-      {/* ── TAB 2: PENDING APPROVALS (TWITCH SPLIT REVIEW WORKSPACE + RAMS TABLE TOGGLE) ── */}
-      {activeNav === "approvals" && (
-        <div className="d-flex flex-column gap-3">
-          {/* Compact Workspace Toolbar */}
-          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-            <div className="d-flex flex-wrap align-items-center gap-2">
-              <div className="btn-group btn-group-sm" role="group" aria-label="Proposal status filter">
-                <button
-                  type="button"
-                  onClick={() => setReviewFilter("PENDING")}
-                  className={`btn ${
-                    reviewFilter === "PENDING" ? "btn-primary" : "btn-outline-secondary bg-white"
-                  }`}
-                >
-                  Pending ({pendingReviewEvents.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setReviewFilter("ALL")}
-                  className={`btn ${
-                    reviewFilter === "ALL" ? "btn-primary" : "btn-outline-secondary bg-white"
-                  }`}
-                >
-                  All ({events.length})
-                </button>
-              </div>
-
-              <div className="btn-group btn-group-sm" role="group" aria-label="Priority tier">
-                {(["ALL", "P1", "P2", "P3"] as const).map((tier) => (
-                  <button
-                    key={tier}
-                    type="button"
-                    onClick={() => setTierFilter(tier)}
-                    className={`btn ${
-                      tierFilter === tier ? "btn-primary" : "btn-outline-secondary bg-white"
-                    }`}
-                  >
-                    {tier}
-                  </button>
-                ))}
+      {/* ── TAB 2: PENDING APPROVALS (METIS ORDERS.HTML TABLE + FULL DETAIL VIEW) ── */}
+      {activeNav === "approvals" &&
+        (selectedEvent ? (
+          <div className="d-flex flex-column gap-4">
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setInspectingEventId(null);
+                  setActionError("");
+                }}
+                className="btn btn-outline-secondary btn-sm"
+              >
+                <i className="bi bi-arrow-left me-1" aria-hidden="true" />
+                Back to Proposal Queue
+              </button>
+              <div className="d-flex flex-wrap align-items-center gap-2">
+                <StatusBadge status={selectedEvent.status} />
+                {selectedTriage && (
+                  <PriorityBadge
+                    tier={selectedTriage.priorityTier}
+                    complexity={selectedTriage.complexityScore}
+                  />
+                )}
+                <span className="badge bg-light text-secondary border">
+                  {selectedRouting === "with_budget" ? "With-Budget" : "No-Budget"}
+                </span>
               </div>
             </div>
 
-            <div className="d-flex flex-wrap align-items-center gap-2">
+            {/* Proposal Title & Priority Rationale */}
+            <div className="card">
+              <div className="card-body">
+                <h2 className="h4 fw-semibold mb-1">{selectedEvent.title}</h2>
+                <p className="text-muted mb-3">
+                  {selectedEvent.organization || "Student Organization"}
+                </p>
+                {selectedTriage && (
+                  <div className="p-3 rounded bg-light border small d-flex flex-column gap-2">
+                    <div>
+                      <strong className="text-body">Priority Queue Rationale:</strong>{" "}
+                      {selectedTriage.rationale}
+                    </div>
+                    {selectedTriage.riskFlags.length > 0 && (
+                      <div className="d-flex flex-wrap gap-1">
+                        {selectedTriage.riskFlags.map((flag, i) => (
+                          <span
+                            key={i}
+                            className="badge bg-danger bg-opacity-10 text-danger border border-danger-subtle"
+                          >
+                            {flag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Hairline Logistics Strip */}
+            <div className="cs-metric-strip" aria-label="Proposal logistics">
+              <div className="cs-metric-cell">
+                <div className="cs-metric-label">Date</div>
+                <div className="cs-metric-value-sm">
+                  {formatEventDateDisplay(selectedEvent.event_date)}
+                </div>
+              </div>
+              <div className="cs-metric-cell">
+                <div className="cs-metric-label">Schedule</div>
+                <div className="cs-metric-value-sm">
+                  {selectedEvent.start_time || "--"} – {selectedEvent.end_time || "--"}
+                </div>
+              </div>
+              <div className="cs-metric-cell">
+                <div className="cs-metric-label">Venue</div>
+                <div className="cs-metric-value-sm text-truncate">
+                  {selectedEvent.venue || "No venue"}
+                </div>
+              </div>
+              <div className="cs-metric-cell">
+                <div className="cs-metric-label">Expected Crowd</div>
+                <div className="cs-metric-value-sm">
+                  {selectedEvent.proposed_attendees
+                    ? `${selectedEvent.proposed_attendees} attendees`
+                    : "Unspecified"}
+                  {selectedEvent.has_external_guests ? " · External Guests" : ""}
+                </div>
+              </div>
+            </div>
+
+            {/* Document Verification & Executive Summary */}
+            <div className="card">
+              <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h3 className="h6 card-title mb-0 fw-semibold">
+                  Document Verification &amp; Executive Summary
+                </h3>
+                {docCheckState === "PROCESSING" ? (
+                  <span className="badge bg-primary">
+                    <span className="spinner-border spinner-border-sm me-1" /> Verifying...
+                  </span>
+                ) : selectedAuditStatus === "COMPLETE" ? (
+                  <span className="badge bg-success">Complete &amp; Verified</span>
+                ) : selectedAuditStatus === "DEFECTIVE" ? (
+                  <span className="badge bg-danger">Defects Found</span>
+                ) : null}
+              </div>
+
+              <div className="card-body d-flex flex-column gap-3 small">
+                {(selectedCarriedFiles.length > 0 ||
+                  selectedRemoteDocs.length > 0 ||
+                  selectedEvent.document_path) && (
+                  <div>
+                    <div className="fw-semibold text-muted mb-2">Submitted Documents</div>
+                    <div className="list-group">
+                      {selectedCarriedFiles.map((att, idx) => (
+                        <div
+                          key={`c-${idx}-${att.name}`}
+                          className="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2"
+                        >
+                          <span className="text-truncate">
+                            <i className="bi bi-paperclip me-2 text-primary" />
+                            {att.name}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const url = carriedAttachmentToBlobUrl(att);
+                              if (url) window.open(url, "_blank", "noopener,noreferrer");
+                            }}
+                            className="btn btn-sm btn-outline-primary flex-shrink-0"
+                          >
+                            View PDF <i className="bi bi-box-arrow-up-right ms-1" />
+                          </button>
+                        </div>
+                      ))}
+                      {selectedCarriedFiles.length === 0 &&
+                        selectedRemoteDocs.map((doc) => (
+                          <div
+                            key={`${doc.index}-${doc.filename}`}
+                            className="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2"
+                          >
+                            <span className="text-truncate">
+                              <i className="bi bi-paperclip me-2 text-primary" />
+                              {doc.filename}
+                            </span>
+                            <a
+                              href={doc.downloadUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="btn btn-sm btn-outline-primary flex-shrink-0"
+                            >
+                              View PDF <i className="bi bi-box-arrow-up-right ms-1" />
+                            </a>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
+
+                {docCheckState === "NO_DOCUMENTS" && !selectedPreScreen && (
+                  <div className="alert alert-warning mb-0">
+                    <div className="fw-semibold">
+                      <i className="bi bi-exclamation-triangle me-2" />
+                      No proposal documents were attached to this submission.
+                    </div>
+                    <div className="mt-1">
+                      Request revisions from the facilitator to attach the signed Activity Proposal
+                      Form and required waivers.
+                    </div>
+                  </div>
+                )}
+
+                {docCheckState === "ERROR" && docCheckError && (
+                  <div role="alert" className="alert alert-danger mb-0">
+                    {docCheckError}
+                  </div>
+                )}
+
+                {docCheckState === "PROCESSING" && !selectedPreScreen && (
+                  <div className="d-flex align-items-center gap-2 text-muted p-3 bg-light rounded border">
+                    <span className="spinner-border spinner-border-sm text-primary" />
+                    <span>
+                      Verifying attached clearance forms, offline adviser signature, and metadata...
+                    </span>
+                  </div>
+                )}
+
+                {selectedPreScreen && (
+                  <div className="d-flex flex-column gap-3">
+                    {selectedPreScreen.eventSummary && (
+                      <div className="bg-light border rounded p-3">
+                        <div className="fw-semibold mb-1">
+                          {selectedPreScreen.eventSummary.headline}
+                        </div>
+                        <p className="text-muted mb-2">
+                          {selectedPreScreen.eventSummary.overview}
+                        </p>
+                        {selectedPreScreen.eventSummary.keyHighlights?.length > 0 && (
+                          <ul className="ps-3 mb-0 text-muted">
+                            {selectedPreScreen.eventSummary.keyHighlights.map((pt, i) => (
+                              <li key={i}>{pt}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+
+                    <div
+                      className={`alert ${
+                        selectedAuditStatus === "COMPLETE" ? "alert-success" : "alert-danger"
+                      } mb-0`}
+                    >
+                      <div className="d-flex flex-wrap justify-content-between gap-2 fw-semibold mb-1">
+                        <span>
+                          {selectedAuditStatus === "COMPLETE"
+                            ? "Complete & Verified — Ready for Approval"
+                            : "Defective Submission — Missing Items or Discrepancies"}
+                        </span>
+                        <span className="font-monospace">
+                          Score: {selectedPreScreen.completenessScore}/100
+                        </span>
+                      </div>
+                      <div>
+                        {selectedPreScreen.verdictMessage || selectedPreScreen.reviewerSummary}
+                      </div>
+                    </div>
+
+                    {selectedDefects.length > 0 && (
+                      <div className="d-flex flex-column gap-2">
+                        <ul className="list-group">
+                          {selectedDefects.map((d, idx) => (
+                            <li
+                              key={idx}
+                              className="list-group-item d-flex align-items-start gap-2"
+                            >
+                              <span className="badge bg-danger flex-shrink-0">{d.category}</span>
+                              <span>{d.detail}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        {normalizedStatus(selectedEvent.status) === "pending" && (
+                          <div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRevisionFeedback(
+                                  formatDefectsForRevisionNote(selectedPreScreen)
+                                );
+                                setShowRevisionModal(true);
+                              }}
+                              className="btn btn-sm btn-outline-warning text-dark"
+                            >
+                              Pre-fill Revision Notes &amp; Request Revision
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="border rounded p-3 bg-light">
+                      <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
+                        <span className="fw-semibold">
+                          <i className="bi bi-pen me-1 text-primary" /> Signature Verification
+                        </span>
+                        <span
+                          className={`badge ${
+                            selectedPreScreen.signatureCheck.signaturesDetected &&
+                            selectedPreScreen.signatureCheck.missingSignatureLines.length === 0
+                              ? "bg-success"
+                              : "bg-danger"
+                          }`}
+                        >
+                          {selectedPreScreen.signatureCheck.signaturesDetected
+                            ? selectedPreScreen.signatureCheck.missingSignatureLines.length > 0
+                              ? "Partially Signed"
+                              : "Signatures Detected"
+                            : "No Signatures Detected"}
+                        </span>
+                      </div>
+                      {selectedPreScreen.signatureCheck.visualNotes && (
+                        <div className="text-muted">
+                          {selectedPreScreen.signatureCheck.visualNotes}
+                        </div>
+                      )}
+                    </div>
+
+                    {selectedPreScreen.checklistEvaluation.length > 0 && (
+                      <div className="row g-2">
+                        {selectedPreScreen.checklistEvaluation.map((row, idx) => (
+                          <div className="col-md-6" key={idx}>
+                            <div className="border rounded p-3 bg-white h-100">
+                              <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                <span className="fw-medium">{row.requirement}</span>
+                                <span
+                                  className={`badge ${row.met ? "bg-success" : "bg-danger"}`}
+                                >
+                                  {row.met ? "Met" : "Missing"}
+                                </span>
+                              </div>
+                              <div className="text-muted" style={{ fontSize: "0.75rem" }}>
+                                {row.evidence}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Description & Registration Link */}
+            <div className="row g-4">
+              <div className="col-lg-7">
+                <div className="card h-100">
+                  <div className="card-header">
+                    <h3 className="h6 card-title mb-0">Proposal Description</h3>
+                  </div>
+                  <div className="card-body small">
+                    {selectedDecoded?.cleanDescription || "No description provided."}
+                  </div>
+                </div>
+              </div>
+              <div className="col-lg-5">
+                <div className="card h-100">
+                  <div className="card-header">
+                    <h3 className="h6 card-title mb-0">Registration Link</h3>
+                  </div>
+                  <div className="card-body d-flex align-items-center justify-content-between gap-2 small">
+                    <span className="text-truncate text-muted">
+                      {selectedEvent.external_registration_link ||
+                        selectedEvent.registration_link ||
+                        "No external link provided"}
+                    </span>
+                    {(selectedEvent.external_registration_link ||
+                      selectedEvent.registration_link) && (
+                      <a
+                        href={
+                          selectedEvent.external_registration_link ||
+                          selectedEvent.registration_link
+                        }
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn btn-sm btn-outline-primary flex-shrink-0"
+                      >
+                        Open <i className="bi bi-box-arrow-up-right ms-1" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Approved Clearance Seal + Email Syndication Status */}
+            {(normalizedStatus(selectedEvent.status) === "approved" ||
+              normalizedStatus(selectedEvent.status) === "completed") && (
+              <div className="d-flex flex-column gap-3">
+                <div className="alert alert-success d-flex flex-column gap-2 mb-0 small">
+                  <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span className="fw-semibold">
+                      <i className="bi bi-shield-check me-1" /> Tamper-Evident Institutional
+                      Clearance Seal
+                    </span>
+                    <span className="badge bg-success">RA 8792 Compliant</span>
+                  </div>
+                  <div className="font-monospace bg-white border border-success-subtle rounded p-2 text-break text-body">
+                    SHA-256: {selectedEvent.clearance_hash || "Recorded on approval"}
+                  </div>
+                </div>
+
+                <EmailSyndicationStatusCard
+                  dispatch={getEventDispatch(selectedEvent)}
+                  surveyUrl={getEventPublishedSurvey(selectedEvent)?.surveyUrl}
+                  isSending={syndicatingEventId === selectedEvent.event_id}
+                  onPreview={(d) => setPreviewDispatch(d)}
+                  onRetry={() =>
+                    void handleRetryEmailDispatch(selectedEvent, getEventDispatch(selectedEvent))
+                  }
+                  onOpenSurveyTab={() => {
+                    setSurveyTargetEventId(selectedEvent.event_id);
+                    setSurveyObjectives(
+                      decodeProposalDescription(selectedEvent.description).cleanDescription
+                    );
+                    setActiveSurveyDraft(
+                      selectedEvent.ai_survey_draft ||
+                        savedSurveyDrafts[String(selectedEvent.event_id)] ||
+                        null
+                    );
+                    setActiveNav("surveys");
+                  }}
+                />
+              </div>
+            )}
+
+            {actionError && (
+              <div role="alert" className="alert alert-danger mb-0 small">
+                {actionError}
+              </div>
+            )}
+
+            {/* Sticky Human Decision Bar */}
+            {normalizedStatus(selectedEvent.status) === "pending" && (
+              <div className="card metis-sticky-actions">
+                <div className="card-body py-3 d-flex flex-wrap justify-content-end gap-2">
+                  <button
+                    type="button"
+                    disabled={actionLoading}
+                    onClick={() => void handleDecision("rejected")}
+                    className="btn btn-outline-danger"
+                  >
+                    Reject
+                  </button>
+                  <button
+                    type="button"
+                    disabled={actionLoading}
+                    onClick={() => {
+                      if (
+                        selectedPreScreen &&
+                        selectedAuditStatus === "DEFECTIVE" &&
+                        !revisionFeedback.trim()
+                      ) {
+                        setRevisionFeedback(formatDefectsForRevisionNote(selectedPreScreen));
+                      }
+                      setShowRevisionModal(true);
+                    }}
+                    className="btn btn-outline-warning text-dark"
+                  >
+                    Request Revision
+                  </button>
+                  <button
+                    type="button"
+                    disabled={actionLoading}
+                    onClick={() => void handleDecision("approved")}
+                    className="btn btn-success"
+                  >
+                    <i className="bi bi-check-circle me-1" aria-hidden="true" />
+                    Approve &amp; Sign (SHA-256)
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="card">
+            <div className="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+              <div className="d-flex flex-wrap align-items-center gap-2">
+                <div className="btn-group btn-group-sm" role="group">
+                  <button
+                    type="button"
+                    onClick={() => setReviewFilter("PENDING")}
+                    className={`btn ${
+                      reviewFilter === "PENDING" ? "btn-primary" : "btn-outline-secondary"
+                    }`}
+                  >
+                    Pending ({pendingReviewEvents.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReviewFilter("ALL")}
+                    className={`btn ${
+                      reviewFilter === "ALL" ? "btn-primary" : "btn-outline-secondary"
+                    }`}
+                  >
+                    All ({events.length})
+                  </button>
+                </div>
+
+                <div className="btn-group btn-group-sm" role="group" aria-label="Priority tier">
+                  {(["ALL", "P1", "P2", "P3"] as const).map((tier) => (
+                    <button
+                      key={tier}
+                      type="button"
+                      onClick={() => setTierFilter(tier)}
+                      className={`btn ${
+                        tierFilter === tier ? "btn-primary" : "btn-outline-secondary"
+                      }`}
+                    >
+                      {tier}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <button
                 type="button"
                 onClick={handleRunBatchTriage}
                 disabled={triageLoading || events.length === 0}
-                className="btn btn-sm btn-outline-primary bg-white"
+                className="btn btn-sm btn-outline-primary"
               >
                 {triageLoading ? (
                   <>
@@ -1518,699 +1915,109 @@ export function CoordinatorInterface({
                   </>
                 ) : (
                   <>
-                    <i className="bx bx-sort-down me-1" aria-hidden="true" />
-                    Sort Priority
+                    <i className="bi bi-funnel me-1" aria-hidden="true" />
+                    Run Priority Queueing
                   </>
                 )}
               </button>
+            </div>
 
-              <div className="btn-group btn-group-sm" role="group" aria-label="Workspace layout">
-                <button
-                  type="button"
-                  onClick={() => setApprovalsLayout("split")}
-                  className={`btn ${
-                    approvalsLayout === "split" ? "btn-primary" : "btn-outline-secondary bg-white"
-                  }`}
-                  title="Docked Split Review Workspace"
-                >
-                  <i className="bx bx-columns me-1" aria-hidden="true" />
-                  Split View
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setApprovalsLayout("table");
-                    setInspectingEventId(null);
-                  }}
-                  className={`btn ${
-                    approvalsLayout === "table" ? "btn-primary" : "btn-outline-secondary bg-white"
-                  }`}
-                  title="Full-Width Queue Table"
-                >
-                  <i className="bx bx-table me-1" aria-hidden="true" />
-                  Table View
-                </button>
+            {triageError && (
+              <div className="px-4 pt-3">
+                <div role="alert" className="alert alert-danger py-2 px-3 small mb-0">
+                  {triageError}
+                </div>
               </div>
-            </div>
-          </div>
+            )}
 
-          {triageError && (
-            <div role="alert" className="alert alert-danger py-2 px-3 small mb-0">
-              {triageError}
-            </div>
-          )}
-
-          {approvalsLayout === "table" && !inspectingEventId ? (
-            <div className="card">
-              <div className="card-body p-0">
-                {loading && events.length === 0 ? (
-                  <div className="p-5 text-center text-muted small">Loading proposals...</div>
-                ) : triagedEvents.length === 0 ? (
-                  <div className="p-5 text-center text-muted">
-                    <i className="bx bx-inbox fs-2 d-block mb-2 opacity-50" />
-                    <div className="fw-medium text-heading">Queue is empty</div>
-                    <div className="small">No proposals match the current filter.</div>
-                  </div>
-                ) : (
-                  <div className="table-responsive">
-                    <table className="table table-striped table-hover align-middle mb-0">
-                      <thead>
-                        <tr>
-                          <th className="ps-3">Event Proposal</th>
-                          <th>Schedule &amp; Venue</th>
-                          <th>Routing</th>
-                          <th>Priority</th>
-                          <th>Status</th>
-                          <th className="text-end pe-3">Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {triagedEvents.map((item) => {
-                          const triage = getEffectivePriorityTier(item, triageMap);
-                          const routing = getEventBudgetDeclaration(item);
-                          return (
-                            <tr
-                              key={item.event_id}
-                              style={{ cursor: "pointer" }}
-                              onClick={() => {
-                                setInspectingEventId(item.event_id);
-                                setApprovalsLayout("split");
-                              }}
-                            >
-                              <td className="ps-3">
-                                <div className="fw-semibold small text-heading">{item.title}</div>
-                                <div className="text-muted" style={{ fontSize: "0.75rem" }}>
-                                  {item.organization || "Student Organization"}
-                                </div>
-                              </td>
-                              <td className="small">
-                                <div className="tabular-nums">
-                                  {formatEventDateDisplay(item.event_date)}{" "}
-                                  <span className="text-muted">
-                                    ({getLeadTimeText(item.event_date)})
-                                  </span>
-                                </div>
-                                <div className="text-muted" style={{ fontSize: "0.75rem" }}>
-                                  {item.venue || "No venue"}
-                                  {item.proposed_attendees
-                                    ? ` · ${item.proposed_attendees} attendees`
-                                    : ""}
-                                </div>
-                              </td>
-                              <td>
-                                <span className="badge bg-label-secondary">
-                                  {routing === "with_budget" ? "With-Budget" : "No-Budget"}
-                                </span>
-                              </td>
-                              <td>
-                                <PriorityBadge
-                                  tier={triage.priorityTier}
-                                  complexity={triage.complexityScore}
-                                />
-                              </td>
-                              <td>
-                                <StatusBadge status={item.status} />
-                              </td>
-                              <td className="text-end pe-3">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setInspectingEventId(item.event_id);
-                                    setApprovalsLayout("split");
-                                  }}
-                                  className="btn btn-sm btn-primary"
-                                >
-                                  Inspect
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div
-              className={`cs-split-workspace${queueRailCollapsed ? " queue-collapsed" : ""}`}
-            >
-              {/* Left Docked Queue Rail (Twitch Stream Manager Activity Feed style) */}
-              {!queueRailCollapsed && (
-                <section className="cs-split-rail" aria-label="Proposal priority queue">
-                  <div className="cs-split-rail-header">
-                    <div className="d-flex align-items-center justify-content-between gap-2">
-                      <span className="fw-semibold small text-heading">
-                        Proposal Queue ({triagedEvents.length})
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setQueueRailCollapsed(true)}
-                        className="btn btn-sm btn-link text-secondary p-0 d-none d-lg-inline-flex"
-                        title="Collapse queue rail"
-                        aria-label="Collapse queue rail"
-                      >
-                        <i className="bx bx-arrow-from-right fs-5" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="cs-split-rail-list">
-                    {loading && events.length === 0 ? (
-                      <div className="p-4 text-center text-muted small">Loading queue...</div>
-                    ) : triagedEvents.length === 0 ? (
-                      <div className="p-4 text-center text-muted small">
-                        No proposals match the current filter.
-                      </div>
-                    ) : (
-                      triagedEvents.map((item) => {
+            <div className="card-body p-0">
+              {loading && events.length === 0 ? (
+                <div className="p-5 text-center text-muted small">Loading proposals...</div>
+              ) : triagedEvents.length === 0 ? (
+                <div className="p-5 text-center text-muted">
+                  <i className="bi bi-inbox fs-2 d-block mb-2 opacity-50" />
+                  <div className="fw-medium text-body">Queue is empty</div>
+                  <div className="small">No proposals match the current filter.</div>
+                </div>
+              ) : (
+                <div className="table-responsive">
+                  <table className="table table-hover align-middle mb-0">
+                    <thead className="table-light">
+                      <tr>
+                        <th>Event Proposal</th>
+                        <th>Schedule &amp; Venue</th>
+                        <th>Routing</th>
+                        <th>Priority</th>
+                        <th>Status</th>
+                        <th className="text-end">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {triagedEvents.map((item) => {
                         const triage = getEffectivePriorityTier(item, triageMap);
-                        const isActive = selectedEvent?.event_id === item.event_id;
+                        const routing = getEventBudgetDeclaration(item);
                         return (
-                          <button
+                          <tr
                             key={item.event_id}
-                            type="button"
-                            className={`cs-queue-item${isActive ? " active" : ""}`}
-                            onClick={() => {
-                              setInspectingEventId(item.event_id);
-                              setActionError("");
-                            }}
+                            style={{ cursor: "pointer" }}
+                            onClick={() => setInspectingEventId(item.event_id)}
                           >
-                            <div className="d-flex align-items-center justify-content-between gap-2 w-100">
+                            <td>
+                              <div className="fw-semibold small">{item.title}</div>
+                              <div className="text-muted" style={{ fontSize: "0.75rem" }}>
+                                {item.organization || "Student Organization"}
+                              </div>
+                            </td>
+                            <td className="small">
+                              <div>
+                                {formatEventDateDisplay(item.event_date)}{" "}
+                                <span className="text-muted">
+                                  ({getLeadTimeText(item.event_date)})
+                                </span>
+                              </div>
+                              <div className="text-muted" style={{ fontSize: "0.75rem" }}>
+                                {item.venue || "No venue"}
+                                {item.proposed_attendees
+                                  ? ` · ${item.proposed_attendees} attendees`
+                                  : ""}
+                              </div>
+                            </td>
+                            <td>
+                              <span className="badge bg-light text-secondary border">
+                                {routing === "with_budget" ? "With-Budget" : "No-Budget"}
+                              </span>
+                            </td>
+                            <td>
                               <PriorityBadge
                                 tier={triage.priorityTier}
                                 complexity={triage.complexityScore}
                               />
+                            </td>
+                            <td>
                               <StatusBadge status={item.status} />
-                            </div>
-                            <div className="fw-semibold small text-heading text-truncate w-100 mt-1">
-                              {item.title}
-                            </div>
-                            <div
-                              className="text-muted d-flex justify-content-between align-items-center gap-2 w-100"
-                              style={{ fontSize: "0.74rem" }}
-                            >
-                              <span className="text-truncate">
-                                {item.organization || "Student Org"}
-                              </span>
-                              <span className="tabular-nums flex-shrink-0">
-                                {getLeadTimeText(item.event_date) ||
-                                  formatEventDateDisplay(item.event_date)}
-                              </span>
-                            </div>
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
-                </section>
-              )}
-
-              {/* Right Docked Inspection Pane */}
-              <section className="cs-split-detail" aria-label="Proposal inspection pane">
-                {!selectedEvent ? (
-                  <div className="p-5 text-center text-muted my-auto">
-                    <i className="bx bx-task fs-1 d-block mb-2 opacity-50" />
-                    <div className="fw-semibold text-heading">No proposal selected</div>
-                    <div className="small">
-                      Select an event proposal from the queue rail to inspect its forms and issue a
-                      clearance decision.
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <div className="cs-split-detail-header">
-                      <div className="d-flex align-items-center gap-2 min-w-0">
-                        {queueRailCollapsed && (
-                          <button
-                            type="button"
-                            onClick={() => setQueueRailCollapsed(false)}
-                            className="btn btn-sm btn-outline-secondary d-none d-lg-inline-flex align-items-center gap-1"
-                            title="Show queue rail"
-                          >
-                            <i className="bx bx-arrow-from-left" aria-hidden="true" />
-                            <span>Queue</span>
-                          </button>
-                        )}
-                        <span className="font-monospace small text-muted">
-                          #{selectedEvent.event_id}
-                        </span>
-                        <h2 className="h6 mb-0 fw-bold text-heading text-truncate">
-                          {selectedEvent.title}
-                        </h2>
-                      </div>
-                      <div className="d-flex flex-wrap align-items-center gap-1">
-                        <StatusBadge status={selectedEvent.status} />
-                        {selectedTriage && (
-                          <PriorityBadge
-                            tier={selectedTriage.priorityTier}
-                            complexity={selectedTriage.complexityScore}
-                          />
-                        )}
-                        <span className="badge bg-label-secondary">
-                          {selectedRouting === "with_budget" ? "With-Budget" : "No-Budget"}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="cs-split-detail-body">
-                      {/* Organization & Priority Rationale */}
-                      <div>
-                        <div className="small text-muted mb-2">
-                          Organization:{" "}
-                          <strong className="text-heading">
-                            {selectedEvent.organization || "Student Organization"}
-                          </strong>
-                        </div>
-                        {selectedTriage && (
-                          <div className="p-2 px-3 rounded bg-light border small d-flex flex-column gap-1">
-                            <div>
-                              <strong className="text-heading">Priority Queue Rationale:</strong>{" "}
-                              {selectedTriage.rationale}
-                            </div>
-                            {selectedTriage.riskFlags.length > 0 && (
-                              <div className="d-flex flex-wrap gap-1 mt-1">
-                                {selectedTriage.riskFlags.map((flag, i) => (
-                                  <span key={i} className="badge bg-label-danger">
-                                    {flag}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Hairline Logistics Strip */}
-                      <div className="cs-metric-strip" aria-label="Proposal logistics">
-                        <div className="cs-metric-cell">
-                          <div className="cs-metric-label">Date</div>
-                          <div className="cs-metric-value-sm">
-                            {formatEventDateDisplay(selectedEvent.event_date)}
-                          </div>
-                        </div>
-                        <div className="cs-metric-cell">
-                          <div className="cs-metric-label">Schedule</div>
-                          <div className="cs-metric-value-sm">
-                            {selectedEvent.start_time || "--"} – {selectedEvent.end_time || "--"}
-                          </div>
-                        </div>
-                        <div className="cs-metric-cell">
-                          <div className="cs-metric-label">Venue</div>
-                          <div className="cs-metric-value-sm text-truncate">
-                            {selectedEvent.venue || "No venue"}
-                          </div>
-                        </div>
-                        <div className="cs-metric-cell">
-                          <div className="cs-metric-label">Expected Crowd</div>
-                          <div className="cs-metric-value-sm">
-                            {selectedEvent.proposed_attendees
-                              ? `${selectedEvent.proposed_attendees} attendees`
-                              : "Unspecified"}
-                            {selectedEvent.has_external_guests ? " · External Guests" : ""}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Document Verification & Executive Summary */}
-                      <div className="card">
-                        <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-                          <h3 className="h6 card-title mb-0 fw-semibold">
-                            Document Verification &amp; Executive Summary
-                          </h3>
-                          {docCheckState === "PROCESSING" ? (
-                            <span className="badge bg-primary">
-                              <span className="spinner-border spinner-border-sm me-1" />{" "}
-                              Verifying...
-                            </span>
-                          ) : selectedAuditStatus === "COMPLETE" ? (
-                            <span className="badge bg-success">Complete &amp; Verified</span>
-                          ) : selectedAuditStatus === "DEFECTIVE" ? (
-                            <span className="badge bg-danger">Defects Found</span>
-                          ) : null}
-                        </div>
-
-                        <div className="card-body d-flex flex-column gap-3 small">
-                          {(selectedCarriedFiles.length > 0 ||
-                            selectedRemoteDocs.length > 0 ||
-                            selectedEvent.document_path) && (
-                            <div>
-                              <div className="fw-semibold text-muted mb-2">Submitted Documents</div>
-                              <div className="list-group">
-                                {selectedCarriedFiles.map((att, idx) => (
-                                  <div
-                                    key={`c-${idx}-${att.name}`}
-                                    className="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2"
-                                  >
-                                    <span className="text-truncate">
-                                      <i className="bi bi-paperclip me-2 text-primary" />
-                                      {att.name}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        const url = carriedAttachmentToBlobUrl(att);
-                                        if (url) window.open(url, "_blank", "noopener,noreferrer");
-                                      }}
-                                      className="btn btn-sm btn-outline-primary flex-shrink-0"
-                                    >
-                                      View PDF <i className="bi bi-box-arrow-up-right ms-1" />
-                                    </button>
-                                  </div>
-                                ))}
-                                {selectedCarriedFiles.length === 0 &&
-                                  selectedRemoteDocs.map((doc) => (
-                                    <div
-                                      key={`${doc.index}-${doc.filename}`}
-                                      className="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2"
-                                    >
-                                      <span className="text-truncate">
-                                        <i className="bi bi-paperclip me-2 text-primary" />
-                                        {doc.filename}
-                                      </span>
-                                      <a
-                                        href={doc.downloadUrl}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="btn btn-sm btn-outline-primary flex-shrink-0"
-                                      >
-                                        View PDF <i className="bi bi-box-arrow-up-right ms-1" />
-                                      </a>
-                                    </div>
-                                  ))}
-                              </div>
-                            </div>
-                          )}
-
-                          {docCheckState === "NO_DOCUMENTS" && !selectedPreScreen && (
-                            <div className="alert alert-warning mb-0">
-                              <div className="fw-semibold">
-                                <i className="bi bi-exclamation-triangle me-2" />
-                                No proposal documents were attached to this submission.
-                              </div>
-                              <div className="mt-1">
-                                Request revisions from the facilitator to attach the signed
-                                Activity Proposal Form and required waivers.
-                              </div>
-                            </div>
-                          )}
-
-                          {docCheckState === "ERROR" && docCheckError && (
-                            <div role="alert" className="alert alert-danger mb-0">
-                              {docCheckError}
-                            </div>
-                          )}
-
-                          {docCheckState === "PROCESSING" && !selectedPreScreen && (
-                            <div className="d-flex align-items-center gap-2 text-muted p-3 bg-light rounded border">
-                              <span className="spinner-border spinner-border-sm text-primary" />
-                              <span>
-                                Verifying attached clearance forms, offline adviser signature, and
-                                metadata...
-                              </span>
-                            </div>
-                          )}
-
-                          {selectedPreScreen && (
-                            <div className="d-flex flex-column gap-3">
-                              {selectedPreScreen.eventSummary && (
-                                <div className="bg-light border rounded p-3">
-                                  <div className="fw-semibold mb-1">
-                                    {selectedPreScreen.eventSummary.headline}
-                                  </div>
-                                  <p className="text-muted mb-2">
-                                    {selectedPreScreen.eventSummary.overview}
-                                  </p>
-                                  {selectedPreScreen.eventSummary.keyHighlights?.length > 0 && (
-                                    <ul className="ps-3 mb-0 text-muted">
-                                      {selectedPreScreen.eventSummary.keyHighlights.map((pt, i) => (
-                                        <li key={i}>{pt}</li>
-                                      ))}
-                                    </ul>
-                                  )}
-                                </div>
-                              )}
-
-                              <div
-                                className={`alert ${
-                                  selectedAuditStatus === "COMPLETE"
-                                    ? "alert-success"
-                                    : "alert-danger"
-                                } mb-0`}
+                            </td>
+                            <td className="text-end">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setInspectingEventId(item.event_id);
+                                }}
+                                className="btn btn-sm btn-primary"
                               >
-                                <div className="d-flex flex-wrap justify-content-between gap-2 fw-semibold mb-1">
-                                  <span>
-                                    {selectedAuditStatus === "COMPLETE"
-                                      ? "Complete & Verified — Ready for Approval"
-                                      : "Defective Submission — Missing Items or Discrepancies"}
-                                  </span>
-                                  <span className="font-monospace">
-                                    Score: {selectedPreScreen.completenessScore}/100
-                                  </span>
-                                </div>
-                                <div>
-                                  {selectedPreScreen.verdictMessage ||
-                                    selectedPreScreen.reviewerSummary}
-                                </div>
-                              </div>
-
-                              {selectedDefects.length > 0 && (
-                                <div className="d-flex flex-column gap-2">
-                                  <ul className="list-group">
-                                    {selectedDefects.map((d, idx) => (
-                                      <li
-                                        key={idx}
-                                        className="list-group-item d-flex align-items-start gap-2"
-                                      >
-                                        <span className="badge bg-danger flex-shrink-0">
-                                          {d.category}
-                                        </span>
-                                        <span>{d.detail}</span>
-                                      </li>
-                                    ))}
-                                  </ul>
-                                  {normalizedStatus(selectedEvent.status) === "pending" && (
-                                    <div>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setRevisionFeedback(
-                                            formatDefectsForRevisionNote(selectedPreScreen)
-                                          );
-                                          setShowRevisionModal(true);
-                                        }}
-                                        className="btn btn-sm btn-outline-warning text-dark"
-                                      >
-                                        Pre-fill Revision Notes &amp; Request Revision
-                                      </button>
-                                    </div>
-                                  )}
-                                </div>
-                              )}
-
-                              <div className="border rounded p-3 bg-light">
-                                <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
-                                  <span className="fw-semibold">
-                                    <i className="bi bi-pen me-1 text-primary" /> Signature
-                                    Verification
-                                  </span>
-                                  <span
-                                    className={`badge ${
-                                      selectedPreScreen.signatureCheck.signaturesDetected &&
-                                      selectedPreScreen.signatureCheck.missingSignatureLines
-                                        .length === 0
-                                        ? "bg-success"
-                                        : "bg-danger"
-                                    }`}
-                                  >
-                                    {selectedPreScreen.signatureCheck.signaturesDetected
-                                      ? selectedPreScreen.signatureCheck.missingSignatureLines
-                                          .length > 0
-                                        ? "Partially Signed"
-                                        : "Signatures Detected"
-                                      : "No Signatures Detected"}
-                                  </span>
-                                </div>
-                                {selectedPreScreen.signatureCheck.visualNotes && (
-                                  <div className="text-muted">
-                                    {selectedPreScreen.signatureCheck.visualNotes}
-                                  </div>
-                                )}
-                              </div>
-
-                              {selectedPreScreen.checklistEvaluation.length > 0 && (
-                                <div className="row g-2">
-                                  {selectedPreScreen.checklistEvaluation.map((row, idx) => (
-                                    <div className="col-md-6" key={idx}>
-                                      <div className="border rounded p-3 bg-white h-100">
-                                        <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
-                                          <span className="fw-medium">{row.requirement}</span>
-                                          <span
-                                            className={`badge ${
-                                              row.met ? "bg-success" : "bg-danger"
-                                            }`}
-                                          >
-                                            {row.met ? "Met" : "Missing"}
-                                          </span>
-                                        </div>
-                                        <div
-                                          className="text-muted"
-                                          style={{ fontSize: "0.75rem" }}
-                                        >
-                                          {row.evidence}
-                                        </div>
-                                      </div>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Description & Registration Link */}
-                      <div className="row g-3">
-                        <div className="col-lg-7">
-                          <div className="card h-100">
-                            <div className="card-header">
-                              <h3 className="h6 card-title mb-0">Proposal Description</h3>
-                            </div>
-                            <div className="card-body small">
-                              {selectedDecoded?.cleanDescription || "No description provided."}
-                            </div>
-                          </div>
-                        </div>
-                        <div className="col-lg-5">
-                          <div className="card h-100">
-                            <div className="card-header">
-                              <h3 className="h6 card-title mb-0">Registration Link</h3>
-                            </div>
-                            <div className="card-body d-flex align-items-center justify-content-between gap-2 small">
-                              <span className="text-truncate text-muted">
-                                {selectedEvent.external_registration_link ||
-                                  selectedEvent.registration_link ||
-                                  "No external link provided"}
-                              </span>
-                              {(selectedEvent.external_registration_link ||
-                                selectedEvent.registration_link) && (
-                                <a
-                                  href={
-                                    selectedEvent.external_registration_link ||
-                                    selectedEvent.registration_link
-                                  }
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="btn btn-sm btn-outline-primary flex-shrink-0"
-                                >
-                                  Open <i className="bi bi-box-arrow-up-right ms-1" />
-                                </a>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Approved Clearance Seal + Email Syndication Status */}
-                      {(normalizedStatus(selectedEvent.status) === "approved" ||
-                        normalizedStatus(selectedEvent.status) === "completed") && (
-                        <div className="d-flex flex-column gap-3">
-                          <div className="alert alert-success d-flex flex-column gap-2 mb-0 small">
-                            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                              <span className="fw-semibold">
-                                <i className="bi bi-shield-check me-1" /> Tamper-Evident
-                                Institutional Clearance Seal
-                              </span>
-                              <span className="badge bg-success">RA 8792 Compliant</span>
-                            </div>
-                            <div className="font-monospace bg-white border border-success-subtle rounded p-2 text-break text-body">
-                              SHA-256: {selectedEvent.clearance_hash || "Recorded on approval"}
-                            </div>
-                          </div>
-
-                          <EmailSyndicationStatusCard
-                            dispatch={getEventDispatch(selectedEvent)}
-                            surveyUrl={getEventPublishedSurvey(selectedEvent)?.surveyUrl}
-                            isSending={syndicatingEventId === selectedEvent.event_id}
-                            onPreview={(d) => setPreviewDispatch(d)}
-                            onRetry={() =>
-                              void handleRetryEmailDispatch(
-                                selectedEvent,
-                                getEventDispatch(selectedEvent)
-                              )
-                            }
-                            onOpenSurveyTab={() => {
-                              setSurveyTargetEventId(selectedEvent.event_id);
-                              setSurveyObjectives(
-                                decodeProposalDescription(selectedEvent.description)
-                                  .cleanDescription
-                              );
-                              setActiveSurveyDraft(
-                                selectedEvent.ai_survey_draft ||
-                                  savedSurveyDrafts[String(selectedEvent.event_id)] ||
-                                  null
-                              );
-                              setActiveNav("surveys");
-                            }}
-                          />
-                        </div>
-                      )}
-
-                      {actionError && (
-                        <div role="alert" className="alert alert-danger mb-0 small">
-                          {actionError}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Docked Sticky Human Decision Bar */}
-                    {normalizedStatus(selectedEvent.status) === "pending" && (
-                      <div className="cs-split-detail-footer">
-                        <button
-                          type="button"
-                          disabled={actionLoading}
-                          onClick={() => void handleDecision("rejected")}
-                          className="btn btn-sm btn-outline-danger"
-                        >
-                          Reject
-                        </button>
-                        <button
-                          type="button"
-                          disabled={actionLoading}
-                          onClick={() => {
-                            if (
-                              selectedPreScreen &&
-                              selectedAuditStatus === "DEFECTIVE" &&
-                              !revisionFeedback.trim()
-                            ) {
-                              setRevisionFeedback(formatDefectsForRevisionNote(selectedPreScreen));
-                            }
-                            setShowRevisionModal(true);
-                          }}
-                          className="btn btn-sm btn-outline-warning text-dark"
-                        >
-                          Request Revision
-                        </button>
-                        <button
-                          type="button"
-                          disabled={actionLoading}
-                          onClick={() => void handleDecision("approved")}
-                          className="btn btn-sm btn-success"
-                        >
-                          <i className="bi bi-check-circle me-1" aria-hidden="true" />
-                          Approve &amp; Sign (SHA-256)
-                        </button>
-                      </div>
-                    )}
-                  </>
-                )}
-              </section>
+                                Review
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        ))}
 
       {/* ── TAB 3: SURVEYS & POST-EVENT DIAGNOSTICS (UC-05, UC-07, UC-08) ── */}
       {activeNav === "surveys" && (
@@ -2898,46 +2705,14 @@ export function CoordinatorInterface({
                 </div>
               ) : (
                 <div className="table-responsive">
-                  <table className="table table-striped table-hover align-middle mb-0">
-                    <thead>
+                  <table className="table table-hover align-middle mb-0">
+                    <thead className="table-light">
                       <tr>
-                        <th>
-                          <button type="button" className="cs-sort-btn" onClick={() => toggleAcctSort("id")}>
-                            <span>Account ID</span>
-                            <span className="cs-sort-arrows" aria-hidden="true">
-                              <span className={acctSortCol === "id" && acctSortDir === "asc" ? "active" : ""}>▲</span>
-                              <span className={acctSortCol === "id" && acctSortDir === "desc" ? "active" : ""}>▼</span>
-                            </span>
-                          </button>
-                        </th>
-                        <th>
-                          <button type="button" className="cs-sort-btn" onClick={() => toggleAcctSort("name")}>
-                            <span>Facilitator Name</span>
-                            <span className="cs-sort-arrows" aria-hidden="true">
-                              <span className={acctSortCol === "name" && acctSortDir === "asc" ? "active" : ""}>▲</span>
-                              <span className={acctSortCol === "name" && acctSortDir === "desc" ? "active" : ""}>▼</span>
-                            </span>
-                          </button>
-                        </th>
+                        <th>Account ID</th>
+                        <th>Facilitator Name</th>
                         <th>Institutional Email</th>
-                        <th>
-                          <button type="button" className="cs-sort-btn" onClick={() => toggleAcctSort("org")}>
-                            <span>Organization</span>
-                            <span className="cs-sort-arrows" aria-hidden="true">
-                              <span className={acctSortCol === "org" && acctSortDir === "asc" ? "active" : ""}>▲</span>
-                              <span className={acctSortCol === "org" && acctSortDir === "desc" ? "active" : ""}>▼</span>
-                            </span>
-                          </button>
-                        </th>
-                        <th>
-                          <button type="button" className="cs-sort-btn" onClick={() => toggleAcctSort("proposals")}>
-                            <span>Activity</span>
-                            <span className="cs-sort-arrows" aria-hidden="true">
-                              <span className={acctSortCol === "proposals" && acctSortDir === "asc" ? "active" : ""}>▲</span>
-                              <span className={acctSortCol === "proposals" && acctSortDir === "desc" ? "active" : ""}>▼</span>
-                            </span>
-                          </button>
-                        </th>
+                        <th>Organization</th>
+                        <th>Activity</th>
                         <th>Status</th>
                       </tr>
                     </thead>
@@ -3049,56 +2824,16 @@ export function CoordinatorInterface({
                 </div>
               ) : (
                 <div className="table-responsive">
-                  <table className="table table-striped table-hover align-middle mb-0">
-                    <thead>
+                  <table className="table table-hover align-middle mb-0">
+                    <thead className="table-light">
                       <tr>
-                        <th>
-                          <button type="button" className="cs-sort-btn" onClick={() => toggleEngSort("title")}>
-                            <span>Event</span>
-                            <span className="cs-sort-arrows" aria-hidden="true">
-                              <span className={engSortCol === "title" && engSortDir === "asc" ? "active" : ""}>▲</span>
-                              <span className={engSortCol === "title" && engSortDir === "desc" ? "active" : ""}>▼</span>
-                            </span>
-                          </button>
-                        </th>
+                        <th>Event</th>
                         <th>Organization</th>
-                        <th className="text-end">
-                          <button type="button" className="cs-sort-btn ms-auto" onClick={() => toggleEngSort("views")}>
-                            <span>Views / Reach</span>
-                            <span className="cs-sort-arrows" aria-hidden="true">
-                              <span className={engSortCol === "views" && engSortDir === "asc" ? "active" : ""}>▲</span>
-                              <span className={engSortCol === "views" && engSortDir === "desc" ? "active" : ""}>▼</span>
-                            </span>
-                          </button>
-                        </th>
-                        <th className="text-end">
-                          <button type="button" className="cs-sort-btn ms-auto" onClick={() => toggleEngSort("answered")}>
-                            <span>Answered</span>
-                            <span className="cs-sort-arrows" aria-hidden="true">
-                              <span className={engSortCol === "answered" && engSortDir === "asc" ? "active" : ""}>▲</span>
-                              <span className={engSortCol === "answered" && engSortDir === "desc" ? "active" : ""}>▼</span>
-                            </span>
-                          </button>
-                        </th>
-                        <th className="text-end">
-                          <button type="button" className="cs-sort-btn ms-auto" onClick={() => toggleEngSort("unread")}>
-                            <span>Unread</span>
-                            <span className="cs-sort-arrows" aria-hidden="true">
-                              <span className={engSortCol === "unread" && engSortDir === "asc" ? "active" : ""}>▲</span>
-                              <span className={engSortCol === "unread" && engSortDir === "desc" ? "active" : ""}>▼</span>
-                            </span>
-                          </button>
-                        </th>
+                        <th className="text-end">Views / Reach</th>
+                        <th className="text-end">Answered</th>
+                        <th className="text-end">Unread</th>
                         <th>Status</th>
-                        <th>
-                          <button type="button" className="cs-sort-btn" onClick={() => toggleEngSort("date")}>
-                            <span>Date</span>
-                            <span className="cs-sort-arrows" aria-hidden="true">
-                              <span className={engSortCol === "date" && engSortDir === "asc" ? "active" : ""}>▲</span>
-                              <span className={engSortCol === "date" && engSortDir === "desc" ? "active" : ""}>▼</span>
-                            </span>
-                          </button>
-                        </th>
+                        <th>Date</th>
                       </tr>
                     </thead>
                     <tbody>

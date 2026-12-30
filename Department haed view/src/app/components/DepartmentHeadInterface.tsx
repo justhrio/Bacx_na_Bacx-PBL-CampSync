@@ -354,13 +354,6 @@ export function DepartmentHeadInterface({
   }, []);
 
   const pendingCount = events.filter((e) => normalizedStatus(e.status) === "pending").length;
-  const p1HeaderCount = events.filter(
-    (e) => normalizedStatus(e.status) === "pending" && getEffectivePriorityTier(e).priorityTier === "P1"
-  ).length;
-  const approvedHeaderCount = events.filter((e) => {
-    const s = normalizedStatus(e.status);
-    return s === "approved" || s === "completed";
-  }).length;
 
   const navItems: MetisNavItem[] = [
     {
@@ -429,38 +422,10 @@ export function DepartmentHeadInterface({
       searchValue={supportsSearch ? globalSearch : undefined}
       onSearchChange={supportsSearch ? setGlobalSearch : undefined}
       searchPlaceholder={
-        activeView === "Proposal Approvals" ? "Filter proposals" : "Filter reports"
+        activeView === "Proposal Approvals"
+          ? "Search proposals, organizations, or venues..."
+          : "Filter event reports..."
       }
-      headerStats={[
-        {
-          label: "Pending",
-          value: pendingCount,
-          tone: "primary",
-          onClick: () => setActiveView("Proposal Approvals"),
-          title: "Open Proposal Approvals",
-        },
-        {
-          label: "P1 Urgent",
-          value: p1HeaderCount,
-          tone: p1HeaderCount > 0 ? "danger" : "default",
-          onClick: () => setActiveView("Proposal Approvals"),
-          title: "View P1 Urgent Proposals",
-        },
-        {
-          label: "Approved",
-          value: approvedHeaderCount,
-          tone: "success",
-          onClick: () => setActiveView("Event Reports"),
-          title: "View Event Reports",
-        },
-        {
-          label: "Surveys",
-          value: surveys.filter((s) => s.status === "active").length,
-          tone: "default",
-          onClick: () => setActiveView("Event Surveys"),
-          title: "Open Event Surveys",
-        },
-      ]}
       pageTitle={pageMeta[activeView].title}
       pageSubtitle={pageMeta[activeView].subtitle}
       breadcrumbs={
@@ -631,57 +596,128 @@ function DeptHomeView({
   };
 
   return (
-    <div className="d-flex flex-column gap-3">
-      {/* RAMS-Style Contextual Status Banner */}
-      <div
-        className={`cs-status-banner ${
-          p1Count > 0 ? "cs-status-banner-warning" : "cs-status-banner-navy"
-        }`}
-        role="status"
-      >
-        <div className="d-flex align-items-center gap-2">
-          <i
-            className={`bx ${p1Count > 0 ? "bx-time-five" : "bx-check-shield"} fs-5 flex-shrink-0`}
-            aria-hidden="true"
-          />
-          <span>
-            AY 2026–2027, Term 2 · <strong>{pendingEvents.length}</strong> proposal
-            {pendingEvents.length === 1 ? "" : "s"} awaiting Department Head review
-            {p1Count > 0 ? ` (${p1Count} P1 urgent within 96h)` : ""}.
-          </span>
+    <div className="d-flex flex-column gap-4">
+      {/* Authentic Sneat 8/4 Overview Row */}
+      <div className="row g-4">
+        <div className="col-lg-8">
+          <div className="card h-100">
+            <div className="d-flex align-items-center row h-100">
+              <div className="col-sm-7">
+                <div className="card-body">
+                  <h2 className="card-title text-primary mb-2">Department Clearance Overview</h2>
+                  <p className="mb-3 small text-muted">
+                    You have{" "}
+                    <span className="fw-semibold text-heading tabular-nums">
+                      {pendingEvents.length} pending
+                    </span>{" "}
+                    proposals ({p1Count} urgent P1),{" "}
+                    <span className="fw-semibold text-heading tabular-nums">
+                      {approvedCount} approved
+                    </span>{" "}
+                    events, and{" "}
+                    <span className="fw-semibold text-heading tabular-nums">
+                      {activeSurveysCount} active
+                    </span>{" "}
+                    post-event survey{activeSurveysCount === 1 ? "" : "s"}.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onOpenApprovals}
+                    className="btn btn-sm btn-primary"
+                  >
+                    Open Proposal Approvals
+                  </button>
+                </div>
+              </div>
+              <div className="col-sm-5 text-center text-sm-end align-self-end">
+                <div className="card-body pb-0 px-0 px-md-4">
+                  <img
+                    src="/assets/img/illustrations/man-with-laptop.png"
+                    height={138}
+                    alt="Department review workspace"
+                    style={{ maxWidth: "100%", height: "auto", maxHeight: 145 }}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={onOpenApprovals}
-          className={`btn btn-sm ${
-            p1Count > 0 ? "btn-dark" : "btn-light text-dark fw-semibold"
-          }`}
-        >
-          Open Proposal Approvals
-        </button>
-      </div>
 
-      {/* Twitch-Style Clickable 4-Cell Metric Strip */}
-      <div className="cs-metric-strip" aria-label="Department Head operational summary">
-        <button type="button" className="cs-metric-cell" onClick={onOpenApprovals}>
-          <div className="cs-metric-label">Pending Review</div>
-          <div className="cs-metric-value text-primary">{pendingEvents.length}</div>
-          <div className="cs-metric-sub">Open split review queue &rarr;</div>
-        </button>
-        <button type="button" className="cs-metric-cell" onClick={onOpenApprovals}>
-          <div className="cs-metric-label">P1 Urgent (&le;96h)</div>
-          <div className="cs-metric-value text-danger">{p1Count}</div>
-          <div className="cs-metric-sub">Priority lead time</div>
-        </button>
-        <div className="cs-metric-cell">
-          <div className="cs-metric-label">Approved Events</div>
-          <div className="cs-metric-value text-success">{approvedCount}</div>
-          <div className="cs-metric-sub">Endorsed this term</div>
-        </div>
-        <div className="cs-metric-cell">
-          <div className="cs-metric-label">Active Surveys</div>
-          <div className="cs-metric-value">{activeSurveysCount}</div>
-          <div className="cs-metric-sub">Collecting evaluations</div>
+        <div className="col-lg-4">
+          <div className="row g-3 h-100">
+            <div className="col-6">
+              <div className="card h-100">
+                <div className="card-body p-3">
+                  <div className="d-flex align-items-center justify-content-between mb-2">
+                    <img
+                      src="/assets/img/icons/unicons/wallet-info.png"
+                      alt=""
+                      width={32}
+                      height={32}
+                      className="rounded"
+                    />
+                    <span className="badge bg-label-primary">Queue</span>
+                  </div>
+                  <span className="d-block small text-muted mb-1">Pending Review</span>
+                  <div className="h4 mb-0 fw-bold tabular-nums">{pendingEvents.length}</div>
+                </div>
+              </div>
+            </div>
+            <div className="col-6">
+              <div className="card h-100">
+                <div className="card-body p-3">
+                  <div className="d-flex align-items-center justify-content-between mb-2">
+                    <img
+                      src="/assets/img/icons/unicons/cc-primary.png"
+                      alt=""
+                      width={32}
+                      height={32}
+                      className="rounded"
+                    />
+                    <span className="badge bg-label-danger">Urgent</span>
+                  </div>
+                  <span className="d-block small text-muted mb-1">P1 Urgent</span>
+                  <div className="h4 mb-0 fw-bold tabular-nums text-danger">{p1Count}</div>
+                </div>
+              </div>
+            </div>
+            <div className="col-6">
+              <div className="card h-100">
+                <div className="card-body p-3">
+                  <div className="d-flex align-items-center justify-content-between mb-2">
+                    <img
+                      src="/assets/img/icons/unicons/chart-success.png"
+                      alt=""
+                      width={32}
+                      height={32}
+                      className="rounded"
+                    />
+                    <span className="badge bg-label-success">Endorsed</span>
+                  </div>
+                  <span className="d-block small text-muted mb-1">Approved</span>
+                  <div className="h4 mb-0 fw-bold tabular-nums">{approvedCount}</div>
+                </div>
+              </div>
+            </div>
+            <div className="col-6">
+              <div className="card h-100">
+                <div className="card-body p-3">
+                  <div className="d-flex align-items-center justify-content-between mb-2">
+                    <img
+                      src="/assets/img/icons/unicons/chart.png"
+                      alt=""
+                      width={32}
+                      height={32}
+                      className="rounded"
+                    />
+                    <span className="badge bg-label-info">Live</span>
+                  </div>
+                  <span className="d-block small text-muted mb-1">Active Surveys</span>
+                  <div className="h4 mb-0 fw-bold tabular-nums">{activeSurveysCount}</div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -824,8 +860,6 @@ function ProposalApprovalsView({
 }) {
   const [statusFilter, setStatusFilter] = useState<"PENDING" | "ALL">("PENDING");
   const [tierFilter, setTierFilter] = useState<"ALL" | "P1" | "P2" | "P3">("ALL");
-  const [layoutMode, setLayoutMode] = useState<"split" | "table">("split");
-  const [railCollapsed, setRailCollapsed] = useState(false);
   const [inspectingEventId, setInspectingEventId] = useState<number | null>(null);
 
   const [triageMap, setTriageMap] = useState<Record<string, TriageResult>>(() =>
@@ -873,15 +907,13 @@ function ProposalApprovalsView({
     });
   }, [events, pendingOnly, statusFilter, tierFilter, triageMap, searchQuery]);
 
-  const selected = useMemo(() => {
-    if (inspectingEventId !== null) {
-      return events.find((e) => e.event_id === inspectingEventId) ?? null;
-    }
-    if (layoutMode === "split" && filteredQueue.length > 0) {
-      return filteredQueue[0];
-    }
-    return null;
-  }, [events, inspectingEventId, layoutMode, filteredQueue]);
+  const selected = useMemo(
+    () =>
+      inspectingEventId !== null
+        ? events.find((e) => e.event_id === inspectingEventId) ?? null
+        : null,
+    [events, inspectingEventId]
+  );
 
   // Auto-run priority queueing on load for unrecorded pending events
   useEffect(() => {
@@ -1021,31 +1053,432 @@ function ProposalApprovalsView({
     }
   };
 
-  const decoded = selected ? decodeProposalDescription(selected.description) : null;
-  const selectedTriage = selected ? getEffectivePriorityTier(selected, triageMap) : null;
-  const preScreen = selected
-    ? preScreenMap[String(selected.event_id)] ||
+  // DETAIL INSPECTION MODE
+  if (selected) {
+    const decoded = decodeProposalDescription(selected.description);
+    const triage = getEffectivePriorityTier(selected, triageMap);
+    const preScreen =
+      preScreenMap[String(selected.event_id)] ||
       selected.ai_prescreen_result ||
-      decoded?.preScreen ||
-      null
-    : null;
-  const auditStatus = preScreen ? deriveAuditStatus(preScreen) : null;
-  const defects = preScreen ? extractDefectItems(preScreen) : [];
-  const remoteDocs = selected ? remoteDocsMap[selected.event_id] || [] : [];
-  const carriedFiles = decoded?.files || [];
-  const routing = selected ? getEventBudgetDeclaration(selected) : "no_budget";
+      decoded.preScreen ||
+      null;
+    const auditStatus = preScreen ? deriveAuditStatus(preScreen) : null;
+    const defects = preScreen ? extractDefectItems(preScreen) : [];
+    const remoteDocs = remoteDocsMap[selected.event_id] || [];
+    const carriedFiles = decoded.files || [];
+    const routing = getEventBudgetDeclaration(selected);
 
+    return (
+      <div className="d-flex flex-column gap-4">
+        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setInspectingEventId(null);
+              setActionFeedback("");
+            }}
+            className="btn btn-outline-secondary btn-sm"
+          >
+            <i className="bi bi-arrow-left me-1" aria-hidden="true" />
+            Back to Proposal Queue
+          </button>
+          <div className="d-flex flex-wrap align-items-center gap-2">
+            <StatusBadge status={selected.status} />
+            <PriorityBadge tier={triage.priorityTier} complexity={triage.complexityScore} />
+            <span className="badge bg-light text-secondary border">
+              {routing === "with_budget" ? "With-Budget" : "No-Budget"}
+            </span>
+          </div>
+        </div>
+
+        {/* Title & Rationale Card */}
+        <div className="card">
+          <div className="card-body">
+            <h2 className="h4 fw-semibold mb-1">{selected.title}</h2>
+            <p className="text-muted mb-3">{selected.organization || "Student Organization"}</p>
+            <div className="p-3 rounded bg-light border small">
+              <strong className="text-body">Queue Priority Rationale:</strong> {triage.rationale}
+            </div>
+          </div>
+        </div>
+
+        {/* Hairline Logistics Strip */}
+        <div className="cs-metric-strip" aria-label="Proposal logistics">
+          <div className="cs-metric-cell">
+            <div className="cs-metric-label">Date</div>
+            <div className="cs-metric-value-sm">{formatEventDateDisplay(selected.event_date)}</div>
+          </div>
+          <div className="cs-metric-cell">
+            <div className="cs-metric-label">Schedule</div>
+            <div className="cs-metric-value-sm">
+              {selected.start_time || "--"} – {selected.end_time || "--"}
+            </div>
+          </div>
+          <div className="cs-metric-cell">
+            <div className="cs-metric-label">Venue</div>
+            <div className="cs-metric-value-sm text-truncate">{selected.venue || "No venue"}</div>
+          </div>
+          <div className="cs-metric-cell">
+            <div className="cs-metric-label">Expected Crowd</div>
+            <div className="cs-metric-value-sm">
+              {selected.proposed_attendees ? `${selected.proposed_attendees} attendees` : "Unspecified"}
+              {selected.has_external_guests ? " · External Guests" : ""}
+            </div>
+          </div>
+        </div>
+
+        {/* Document Verification & Executive Summary Card */}
+        <div className="card">
+          <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h3 className="h6 card-title mb-0 fw-semibold">
+              Document Verification &amp; Executive Summary
+            </h3>
+            {docCheckState === "PROCESSING" ? (
+              <span className="badge bg-primary">
+                <span className="spinner-border spinner-border-sm me-1" /> Verifying...
+              </span>
+            ) : auditStatus === "COMPLETE" ? (
+              <span className="badge bg-success">Complete &amp; Verified</span>
+            ) : auditStatus === "DEFECTIVE" ? (
+              <span className="badge bg-danger">Defects Found</span>
+            ) : null}
+          </div>
+
+          <div className="card-body d-flex flex-column gap-3 small">
+            {(carriedFiles.length > 0 || remoteDocs.length > 0 || selected.document_path) && (
+              <div>
+                <div className="fw-semibold text-muted mb-2">Attached Proposal Documents</div>
+                <div className="list-group">
+                  {carriedFiles.map((att, idx) => (
+                    <div
+                      key={`c-${idx}-${att.name}`}
+                      className="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2"
+                    >
+                      <span className="text-truncate">
+                        <i className="bi bi-paperclip me-2 text-primary" />
+                        {att.name}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const url = carriedAttachmentToBlobUrl(att);
+                          if (url) window.open(url, "_blank", "noopener,noreferrer");
+                        }}
+                        className="btn btn-sm btn-outline-primary flex-shrink-0"
+                      >
+                        View PDF <i className="bi bi-box-arrow-up-right ms-1" />
+                      </button>
+                    </div>
+                  ))}
+                  {carriedFiles.length === 0 &&
+                    remoteDocs.map((doc) => (
+                      <div
+                        key={`${doc.index}-${doc.filename}`}
+                        className="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2"
+                      >
+                        <span className="text-truncate">
+                          <i className="bi bi-paperclip me-2 text-primary" />
+                          {doc.filename}
+                        </span>
+                        <a
+                          href={doc.downloadUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="btn btn-sm btn-outline-primary flex-shrink-0"
+                        >
+                          View PDF <i className="bi bi-box-arrow-up-right ms-1" />
+                        </a>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
+
+            {docCheckState === "NO_DOCUMENTS" && !preScreen && (
+              <div className="alert alert-warning mb-0">
+                <div className="fw-semibold">
+                  <i className="bi bi-exclamation-triangle me-2" aria-hidden="true" />
+                  No proposal documents were attached to this submission.
+                </div>
+                <div className="mt-1">
+                  Request revisions from the facilitator to attach the signed Activity Proposal Form
+                  and required venue waivers.
+                </div>
+              </div>
+            )}
+
+            {docCheckState === "ERROR" && docCheckError && (
+              <div role="alert" className="alert alert-danger mb-0">
+                {docCheckError}
+              </div>
+            )}
+
+            {docCheckState === "PROCESSING" && !preScreen && (
+              <div className="d-flex align-items-center gap-2 text-muted p-3 bg-light rounded border">
+                <span className="spinner-border spinner-border-sm text-primary" />
+                <span>Verifying attached clearance forms, offline adviser signature, and metadata...</span>
+              </div>
+            )}
+
+            {preScreen && (
+              <div className="d-flex flex-column gap-3">
+                {preScreen.eventSummary && (
+                  <div className="bg-light border rounded p-3">
+                    <div className="fw-semibold mb-1">{preScreen.eventSummary.headline}</div>
+                    <p className="text-muted mb-2">{preScreen.eventSummary.overview}</p>
+                    {preScreen.eventSummary.keyHighlights?.length > 0 && (
+                      <ul className="ps-3 mb-0 text-muted">
+                        {preScreen.eventSummary.keyHighlights.map((pt, i) => (
+                          <li key={i}>{pt}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+
+                <div
+                  className={`alert ${
+                    auditStatus === "COMPLETE" ? "alert-success" : "alert-danger"
+                  } mb-0`}
+                >
+                  <div className="d-flex flex-wrap justify-content-between gap-2 fw-semibold mb-1">
+                    <span>
+                      {auditStatus === "COMPLETE"
+                        ? "Complete & Verified — Ready for Human Endorsement"
+                        : "Defective Submission — Missing Items or Discrepancies"}
+                    </span>
+                    <span className="font-monospace">
+                      Completeness: {preScreen.completenessScore}/100
+                    </span>
+                  </div>
+                  <div>{preScreen.verdictMessage || preScreen.reviewerSummary}</div>
+                </div>
+
+                {defects.length > 0 && (
+                  <ul className="list-group">
+                    {defects.map((d, idx) => (
+                      <li key={idx} className="list-group-item d-flex align-items-start gap-2">
+                        <span className="badge bg-danger flex-shrink-0">{d.category}</span>
+                        <span>{d.detail}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                <div className="border rounded p-3 bg-light">
+                  <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
+                    <span className="fw-semibold">
+                      <i className="bi bi-pen me-1 text-primary" /> Signature Verification
+                    </span>
+                    <span
+                      className={`badge ${
+                        preScreen.signatureCheck.signaturesDetected &&
+                        preScreen.signatureCheck.missingSignatureLines.length === 0
+                          ? "bg-success"
+                          : "bg-danger"
+                      }`}
+                    >
+                      {preScreen.signatureCheck.signaturesDetected
+                        ? preScreen.signatureCheck.missingSignatureLines.length > 0
+                          ? "Partially Signed"
+                          : "Signatures Detected"
+                        : "No Signatures Detected"}
+                    </span>
+                  </div>
+                  {preScreen.signatureCheck.visualNotes && (
+                    <div className="text-muted">{preScreen.signatureCheck.visualNotes}</div>
+                  )}
+                </div>
+
+                {preScreen.checklistEvaluation.length > 0 && (
+                  <div className="row g-2">
+                    {preScreen.checklistEvaluation.map((row, idx) => (
+                      <div className="col-md-6" key={idx}>
+                        <div className="border rounded p-3 bg-white h-100">
+                          <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
+                            <span className="fw-medium">{row.requirement}</span>
+                            <span
+                              className={`badge ${row.met ? "bg-success" : "bg-danger"}`}
+                            >
+                              {row.met ? "Met" : "Missing"}
+                            </span>
+                          </div>
+                          <div className="text-muted" style={{ fontSize: "0.75rem" }}>
+                            {row.evidence}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Description & Registration Link */}
+        <div className="row g-4">
+          <div className="col-lg-7">
+            <div className="card h-100">
+              <div className="card-header">
+                <h3 className="h6 card-title mb-0">Proposal Description</h3>
+              </div>
+              <div className="card-body small text-body">
+                {decoded.cleanDescription || "No description provided."}
+              </div>
+            </div>
+          </div>
+          <div className="col-lg-5">
+            <div className="card h-100">
+              <div className="card-header">
+                <h3 className="h6 card-title mb-0">Registration Link</h3>
+              </div>
+              <div className="card-body d-flex align-items-center justify-content-between gap-2 small">
+                <span className="text-truncate text-muted">
+                  {selected.external_registration_link ||
+                    selected.registration_link ||
+                    "No external registration link provided"}
+                </span>
+                {(selected.external_registration_link || selected.registration_link) && (
+                  <a
+                    href={selected.external_registration_link || selected.registration_link}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn btn-sm btn-outline-primary flex-shrink-0"
+                  >
+                    Open <i className="bi bi-box-arrow-up-right ms-1" />
+                  </a>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* RA 8792 Endorsement Seal when Approved */}
+        {(normalizedStatus(selected.status) === "approved" ||
+          normalizedStatus(selected.status) === "completed") && (
+          <div className="alert alert-success d-flex flex-column gap-2 mb-0 small">
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <span className="fw-semibold">
+                <i className="bi bi-shield-check me-1" /> Institutional Clearance Endorsement
+              </span>
+              <span className="badge bg-success">RA 8792 Signed</span>
+            </div>
+            {selected.clearance_hash && (
+              <div className="font-monospace bg-white border border-success-subtle rounded p-2 text-break text-body">
+                SHA-256: {selected.clearance_hash}
+              </div>
+            )}
+          </div>
+        )}
+
+        {actionFeedback && (
+          <div role="alert" className="alert alert-danger mb-0 small">
+            {actionFeedback}
+          </div>
+        )}
+
+        {/* Sticky Human Decision Bar */}
+        {normalizedStatus(selected.status) === "pending" && (
+          <div className="card metis-sticky-actions">
+            <div className="card-body py-3 d-flex flex-wrap justify-content-end gap-2">
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => void handleDecision("rejected")}
+                className="btn btn-outline-danger"
+              >
+                Reject
+              </button>
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => {
+                  if (preScreen && auditStatus === "DEFECTIVE" && !revisionRemarks.trim()) {
+                    setRevisionRemarks(formatDefectsForRevisionNote(preScreen));
+                  }
+                  setShowRevisionModal(true);
+                }}
+                className="btn btn-outline-warning text-dark"
+              >
+                Request Revision
+              </button>
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => void handleDecision("approved")}
+                className="btn btn-success"
+              >
+                <i className="bi bi-check-circle me-1" aria-hidden="true" />
+                Approve &amp; Endorse (SHA-256)
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Revision Modal */}
+        {showRevisionModal && (
+          <div className="metis-react-modal-backdrop" role="dialog" aria-modal="true">
+            <div className="modal-dialog modal-dialog-centered">
+              <div className="modal-content">
+                <div className="modal-header">
+                  <h5 className="modal-title">Request Revision</h5>
+                  <button
+                    type="button"
+                    className="btn-close"
+                    onClick={() => setShowRevisionModal(false)}
+                    aria-label="Close"
+                  />
+                </div>
+                <div className="modal-body">
+                  <label htmlFor="dept-rev-notes" className="form-label small text-muted">
+                    Specify missing signatures, documents, or details to correct:
+                  </label>
+                  <textarea
+                    id="dept-rev-notes"
+                    rows={4}
+                    value={revisionRemarks}
+                    onChange={(e) => setRevisionRemarks(e.target.value)}
+                    placeholder="Enter revision remarks..."
+                    className="form-control"
+                  />
+                </div>
+                <div className="modal-footer">
+                  <button
+                    type="button"
+                    onClick={() => setShowRevisionModal(false)}
+                    className="btn btn-outline-secondary btn-sm"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!revisionRemarks.trim() || actionLoading}
+                    onClick={() => void handleDecision("needs_revision")}
+                    className="btn btn-primary btn-sm"
+                  >
+                    Send Revision Request
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // QUEUE TABLE MODE (Metis orders.html style)
   return (
-    <div className="d-flex flex-column gap-3">
-      {/* Compact Workspace Toolbar */}
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <div className="card">
+      <div className="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div className="d-flex flex-wrap align-items-center gap-2">
           <div className="btn-group btn-group-sm" role="group">
             <button
               type="button"
               onClick={() => setStatusFilter("PENDING")}
               className={`btn ${
-                statusFilter === "PENDING" ? "btn-primary" : "btn-outline-secondary bg-white"
+                statusFilter === "PENDING" ? "btn-primary" : "btn-outline-secondary"
               }`}
             >
               Pending ({pendingOnly.length})
@@ -1053,9 +1486,7 @@ function ProposalApprovalsView({
             <button
               type="button"
               onClick={() => setStatusFilter("ALL")}
-              className={`btn ${
-                statusFilter === "ALL" ? "btn-primary" : "btn-outline-secondary bg-white"
-              }`}
+              className={`btn ${statusFilter === "ALL" ? "btn-primary" : "btn-outline-secondary"}`}
             >
               All ({events.length})
             </button>
@@ -1068,7 +1499,7 @@ function ProposalApprovalsView({
                 type="button"
                 onClick={() => setTierFilter(tier)}
                 className={`btn ${
-                  tierFilter === tier ? "btn-primary" : "btn-outline-secondary bg-white"
+                  tierFilter === tier ? "btn-primary" : "btn-outline-secondary"
                 }`}
               >
                 {tier}
@@ -1077,663 +1508,116 @@ function ProposalApprovalsView({
           </div>
         </div>
 
-        <div className="d-flex flex-wrap align-items-center gap-2">
-          <button
-            type="button"
-            onClick={handleRunBatchTriage}
-            disabled={triageLoading || events.length === 0}
-            className="btn btn-sm btn-outline-primary bg-white"
-          >
-            {triageLoading ? (
-              <>
-                <span className="spinner-border spinner-border-sm me-1" />
-                Sorting...
-              </>
-            ) : (
-              <>
-                <i className="bx bx-sort-down me-1" aria-hidden="true" />
-                Sort Priority
-              </>
-            )}
-          </button>
-
-          <div className="btn-group btn-group-sm" role="group" aria-label="Workspace layout">
-            <button
-              type="button"
-              onClick={() => setLayoutMode("split")}
-              className={`btn ${
-                layoutMode === "split" ? "btn-primary" : "btn-outline-secondary bg-white"
-              }`}
-            >
-              <i className="bx bx-columns me-1" aria-hidden="true" />
-              Split View
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setLayoutMode("table");
-                setInspectingEventId(null);
-              }}
-              className={`btn ${
-                layoutMode === "table" ? "btn-primary" : "btn-outline-secondary bg-white"
-              }`}
-            >
-              <i className="bx bx-table me-1" aria-hidden="true" />
-              Table View
-            </button>
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={handleRunBatchTriage}
+          disabled={triageLoading || events.length === 0}
+          className="btn btn-sm btn-outline-primary"
+        >
+          {triageLoading ? (
+            <>
+              <span className="spinner-border spinner-border-sm me-1" />
+              Sorting...
+            </>
+          ) : (
+            <>
+              <i className="bi bi-funnel me-1" aria-hidden="true" />
+              Run Priority Queueing
+            </>
+          )}
+        </button>
       </div>
 
       {triageError && (
-        <div role="alert" className="alert alert-danger py-2 px-3 small mb-0">
-          {triageError}
+        <div className="px-4 pt-3">
+          <div role="alert" className="alert alert-danger py-2 px-3 small mb-0">
+            {triageError}
+          </div>
         </div>
       )}
 
-      {layoutMode === "table" && !inspectingEventId ? (
-        <div className="card">
-          <div className="card-body p-0">
-            {loading && events.length === 0 ? (
-              <div className="p-5 text-center text-muted small">Loading proposals...</div>
-            ) : filteredQueue.length === 0 ? (
-              <div className="p-5 text-center text-muted">
-                <i className="bx bx-inbox fs-2 d-block mb-2 opacity-50" />
-                <div className="fw-medium text-heading">No proposals in this view</div>
-                <div className="small">Adjust your status or priority filter above.</div>
-              </div>
-            ) : (
-              <div className="table-responsive">
-                <table className="table table-striped table-hover align-middle mb-0">
-                  <thead>
-                    <tr>
-                      <th className="ps-3">Event Proposal</th>
-                      <th>Schedule &amp; Venue</th>
-                      <th>Routing</th>
-                      <th>Priority</th>
-                      <th>Status</th>
-                      <th className="text-end pe-3">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredQueue.map((item) => {
-                      const itemTriage = getEffectivePriorityTier(item, triageMap);
-                      const itemRouting = getEventBudgetDeclaration(item);
-                      return (
-                        <tr
-                          key={item.event_id}
-                          style={{ cursor: "pointer" }}
-                          onClick={() => {
-                            setInspectingEventId(item.event_id);
-                            setLayoutMode("split");
-                          }}
-                        >
-                          <td className="ps-3">
-                            <div className="fw-semibold small text-heading">{item.title}</div>
-                            <div className="text-muted" style={{ fontSize: "0.75rem" }}>
-                              {item.organization || "Student Organization"}
-                            </div>
-                          </td>
-                          <td className="small">
-                            <div className="tabular-nums">
-                              {formatEventDateDisplay(item.event_date)}{" "}
-                              <span className="text-muted">({leadTimeLabel(item.event_date)})</span>
-                            </div>
-                            <div className="text-muted" style={{ fontSize: "0.75rem" }}>
-                              {item.venue || "No venue"}
-                              {item.proposed_attendees ? ` · ${item.proposed_attendees} attendees` : ""}
-                            </div>
-                          </td>
-                          <td>
-                            <span className="badge bg-label-secondary">
-                              {itemRouting === "with_budget" ? "With-Budget" : "No-Budget"}
-                            </span>
-                          </td>
-                          <td>
-                            <PriorityBadge
-                              tier={itemTriage.priorityTier}
-                              complexity={itemTriage.complexityScore}
-                            />
-                          </td>
-                          <td>
-                            <StatusBadge status={item.status} />
-                          </td>
-                          <td className="text-end pe-3">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setInspectingEventId(item.event_id);
-                                setLayoutMode("split");
-                              }}
-                              className="btn btn-sm btn-primary"
-                            >
-                              Inspect
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
+      <div className="card-body p-0">
+        {loading && events.length === 0 ? (
+          <div className="p-5 text-center text-muted small">Loading proposals...</div>
+        ) : filteredQueue.length === 0 ? (
+          <div className="p-5 text-center text-muted">
+            <i className="bi bi-inbox fs-2 d-block mb-2 opacity-50" />
+            <div className="fw-medium text-body">No proposals in this view</div>
+            <div className="small">Adjust your status or priority filter above.</div>
           </div>
-        </div>
-      ) : (
-        <div className={`cs-split-workspace${railCollapsed ? " queue-collapsed" : ""}`}>
-          {!railCollapsed && (
-            <section className="cs-split-rail" aria-label="Department approval queue">
-              <div className="cs-split-rail-header">
-                <div className="d-flex align-items-center justify-content-between gap-2">
-                  <span className="fw-semibold small text-heading">
-                    Proposal Queue ({filteredQueue.length})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setRailCollapsed(true)}
-                    className="btn btn-sm btn-link text-secondary p-0 d-none d-lg-inline-flex"
-                    title="Collapse queue rail"
-                    aria-label="Collapse queue rail"
-                  >
-                    <i className="bx bx-arrow-from-right fs-5" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-              <div className="cs-split-rail-list">
-                {loading && events.length === 0 ? (
-                  <div className="p-4 text-center text-muted small">Loading proposals...</div>
-                ) : filteredQueue.length === 0 ? (
-                  <div className="p-4 text-center text-muted small">
-                    No proposals match the current filter.
-                  </div>
-                ) : (
-                  filteredQueue.map((item) => {
-                    const itemTriage = getEffectivePriorityTier(item, triageMap);
-                    const isActive = selected?.event_id === item.event_id;
-                    return (
-                      <button
-                        key={item.event_id}
-                        type="button"
-                        className={`cs-queue-item${isActive ? " active" : ""}`}
-                        onClick={() => {
-                          setInspectingEventId(item.event_id);
-                          setActionFeedback("");
-                        }}
-                      >
-                        <div className="d-flex align-items-center justify-content-between gap-2 w-100">
-                          <PriorityBadge
-                            tier={itemTriage.priorityTier}
-                            complexity={itemTriage.complexityScore}
-                          />
-                          <StatusBadge status={item.status} />
+        ) : (
+          <div className="table-responsive">
+            <table className="table table-hover align-middle mb-0">
+              <thead className="table-light">
+                <tr>
+                  <th>Event Proposal</th>
+                  <th>Schedule &amp; Venue</th>
+                  <th>Routing</th>
+                  <th>Priority</th>
+                  <th>Status</th>
+                  <th className="text-end">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredQueue.map((item) => {
+                  const triage = getEffectivePriorityTier(item, triageMap);
+                  const routing = getEventBudgetDeclaration(item);
+                  return (
+                    <tr
+                      key={item.event_id}
+                      style={{ cursor: "pointer" }}
+                      onClick={() => setInspectingEventId(item.event_id)}
+                    >
+                      <td>
+                        <div className="fw-semibold small">{item.title}</div>
+                        <div className="text-muted" style={{ fontSize: "0.75rem" }}>
+                          {item.organization || "Student Organization"}
                         </div>
-                        <div className="fw-semibold small text-heading text-truncate w-100 mt-1">
-                          {item.title}
-                        </div>
-                        <div
-                          className="text-muted d-flex justify-content-between align-items-center gap-2 w-100"
-                          style={{ fontSize: "0.74rem" }}
-                        >
-                          <span className="text-truncate">{item.organization || "Student Org"}</span>
-                          <span className="tabular-nums flex-shrink-0">
-                            {leadTimeLabel(item.event_date) ||
-                              formatEventDateDisplay(item.event_date)}
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-            </section>
-          )}
-
-          <section className="cs-split-detail" aria-label="Proposal inspection pane">
-            {!selected || !decoded || !selectedTriage ? (
-              <div className="p-5 text-center text-muted my-auto">
-                <i className="bx bx-task fs-1 d-block mb-2 opacity-50" />
-                <div className="fw-semibold text-heading">No proposal selected</div>
-                <div className="small">
-                  Select an event proposal from the queue rail to inspect its documents and issue an
-                  endorsement decision.
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="cs-split-detail-header">
-                  <div className="d-flex align-items-center gap-2 min-w-0">
-                    {railCollapsed && (
-                      <button
-                        type="button"
-                        onClick={() => setRailCollapsed(false)}
-                        className="btn btn-sm btn-outline-secondary d-none d-lg-inline-flex align-items-center gap-1"
-                        title="Show queue rail"
-                      >
-                        <i className="bx bx-arrow-from-left" aria-hidden="true" />
-                        <span>Queue</span>
-                      </button>
-                    )}
-                    <span className="font-monospace small text-muted">#{selected.event_id}</span>
-                    <h2 className="h6 mb-0 fw-bold text-heading text-truncate">{selected.title}</h2>
-                  </div>
-                  <div className="d-flex flex-wrap align-items-center gap-1">
-                    <StatusBadge status={selected.status} />
-                    <PriorityBadge
-                      tier={selectedTriage.priorityTier}
-                      complexity={selectedTriage.complexityScore}
-                    />
-                    <span className="badge bg-label-secondary">
-                      {routing === "with_budget" ? "With-Budget" : "No-Budget"}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="cs-split-detail-body">
-                  <div>
-                    <div className="small text-muted mb-2">
-                      Organization:{" "}
-                      <strong className="text-heading">
-                        {selected.organization || "Student Organization"}
-                      </strong>
-                    </div>
-                    <div className="p-2 px-3 rounded bg-light border small">
-                      <strong className="text-heading">Queue Priority Rationale:</strong>{" "}
-                      {selectedTriage.rationale}
-                    </div>
-                  </div>
-
-                  {/* Hairline Logistics Strip */}
-                  <div className="cs-metric-strip" aria-label="Proposal logistics">
-                    <div className="cs-metric-cell">
-                      <div className="cs-metric-label">Date</div>
-                      <div className="cs-metric-value-sm">
-                        {formatEventDateDisplay(selected.event_date)}
-                      </div>
-                    </div>
-                    <div className="cs-metric-cell">
-                      <div className="cs-metric-label">Schedule</div>
-                      <div className="cs-metric-value-sm">
-                        {selected.start_time || "--"} – {selected.end_time || "--"}
-                      </div>
-                    </div>
-                    <div className="cs-metric-cell">
-                      <div className="cs-metric-label">Venue</div>
-                      <div className="cs-metric-value-sm text-truncate">
-                        {selected.venue || "No venue"}
-                      </div>
-                    </div>
-                    <div className="cs-metric-cell">
-                      <div className="cs-metric-label">Expected Crowd</div>
-                      <div className="cs-metric-value-sm">
-                        {selected.proposed_attendees
-                          ? `${selected.proposed_attendees} attendees`
-                          : "Unspecified"}
-                        {selected.has_external_guests ? " · External Guests" : ""}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Document Verification & Executive Summary Card */}
-                  <div className="card">
-                    <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-                      <h3 className="h6 card-title mb-0 fw-semibold">
-                        Document Verification &amp; Executive Summary
-                      </h3>
-                      {docCheckState === "PROCESSING" ? (
-                        <span className="badge bg-primary">
-                          <span className="spinner-border spinner-border-sm me-1" /> Verifying...
-                        </span>
-                      ) : auditStatus === "COMPLETE" ? (
-                        <span className="badge bg-success">Complete &amp; Verified</span>
-                      ) : auditStatus === "DEFECTIVE" ? (
-                        <span className="badge bg-danger">Defects Found</span>
-                      ) : null}
-                    </div>
-
-                    <div className="card-body d-flex flex-column gap-3 small">
-                      {(carriedFiles.length > 0 ||
-                        remoteDocs.length > 0 ||
-                        selected.document_path) && (
+                      </td>
+                      <td className="small">
                         <div>
-                          <div className="fw-semibold text-muted mb-2">
-                            Attached Proposal Documents
-                          </div>
-                          <div className="list-group">
-                            {carriedFiles.map((att, idx) => (
-                              <div
-                                key={`c-${idx}-${att.name}`}
-                                className="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2"
-                              >
-                                <span className="text-truncate">
-                                  <i className="bi bi-paperclip me-2 text-primary" />
-                                  {att.name}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const url = carriedAttachmentToBlobUrl(att);
-                                    if (url) window.open(url, "_blank", "noopener,noreferrer");
-                                  }}
-                                  className="btn btn-sm btn-outline-primary flex-shrink-0"
-                                >
-                                  View PDF <i className="bi bi-box-arrow-up-right ms-1" />
-                                </button>
-                              </div>
-                            ))}
-                            {carriedFiles.length === 0 &&
-                              remoteDocs.map((doc) => (
-                                <div
-                                  key={`${doc.index}-${doc.filename}`}
-                                  className="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2"
-                                >
-                                  <span className="text-truncate">
-                                    <i className="bi bi-paperclip me-2 text-primary" />
-                                    {doc.filename}
-                                  </span>
-                                  <a
-                                    href={doc.downloadUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="btn btn-sm btn-outline-primary flex-shrink-0"
-                                  >
-                                    View PDF <i className="bi bi-box-arrow-up-right ms-1" />
-                                  </a>
-                                </div>
-                              ))}
-                          </div>
+                          {formatEventDateDisplay(item.event_date)}{" "}
+                          <span className="text-muted">({leadTimeLabel(item.event_date)})</span>
                         </div>
-                      )}
-
-                      {docCheckState === "NO_DOCUMENTS" && !preScreen && (
-                        <div className="alert alert-warning mb-0">
-                          <div className="fw-semibold">
-                            <i className="bi bi-exclamation-triangle me-2" aria-hidden="true" />
-                            No proposal documents were attached to this submission.
-                          </div>
-                          <div className="mt-1">
-                            Request revisions from the facilitator to attach the signed Activity
-                            Proposal Form and required venue waivers.
-                          </div>
+                        <div className="text-muted" style={{ fontSize: "0.75rem" }}>
+                          {item.venue || "No venue"}
+                          {item.proposed_attendees ? ` · ${item.proposed_attendees} attendees` : ""}
                         </div>
-                      )}
-
-                      {docCheckState === "ERROR" && docCheckError && (
-                        <div role="alert" className="alert alert-danger mb-0">
-                          {docCheckError}
-                        </div>
-                      )}
-
-                      {docCheckState === "PROCESSING" && !preScreen && (
-                        <div className="d-flex align-items-center gap-2 text-muted p-3 bg-light rounded border">
-                          <span className="spinner-border spinner-border-sm text-primary" />
-                          <span>
-                            Verifying attached clearance forms, offline adviser signature, and
-                            metadata...
-                          </span>
-                        </div>
-                      )}
-
-                      {preScreen && (
-                        <div className="d-flex flex-column gap-3">
-                          {preScreen.eventSummary && (
-                            <div className="bg-light border rounded p-3">
-                              <div className="fw-semibold mb-1">
-                                {preScreen.eventSummary.headline}
-                              </div>
-                              <p className="text-muted mb-2">{preScreen.eventSummary.overview}</p>
-                              {preScreen.eventSummary.keyHighlights?.length > 0 && (
-                                <ul className="ps-3 mb-0 text-muted">
-                                  {preScreen.eventSummary.keyHighlights.map((pt, i) => (
-                                    <li key={i}>{pt}</li>
-                                  ))}
-                                </ul>
-                              )}
-                            </div>
-                          )}
-
-                          <div
-                            className={`alert ${
-                              auditStatus === "COMPLETE" ? "alert-success" : "alert-danger"
-                            } mb-0`}
-                          >
-                            <div className="d-flex flex-wrap justify-content-between gap-2 fw-semibold mb-1">
-                              <span>
-                                {auditStatus === "COMPLETE"
-                                  ? "Complete & Verified — Ready for Human Endorsement"
-                                  : "Defective Submission — Missing Items or Discrepancies"}
-                              </span>
-                              <span className="font-monospace">
-                                Completeness: {preScreen.completenessScore}/100
-                              </span>
-                            </div>
-                            <div>{preScreen.verdictMessage || preScreen.reviewerSummary}</div>
-                          </div>
-
-                          {defects.length > 0 && (
-                            <ul className="list-group">
-                              {defects.map((d, idx) => (
-                                <li
-                                  key={idx}
-                                  className="list-group-item d-flex align-items-start gap-2"
-                                >
-                                  <span className="badge bg-danger flex-shrink-0">
-                                    {d.category}
-                                  </span>
-                                  <span>{d.detail}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-
-                          <div className="border rounded p-3 bg-light">
-                            <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
-                              <span className="fw-semibold">
-                                <i className="bi bi-pen me-1 text-primary" /> Signature Verification
-                              </span>
-                              <span
-                                className={`badge ${
-                                  preScreen.signatureCheck.signaturesDetected &&
-                                  preScreen.signatureCheck.missingSignatureLines.length === 0
-                                    ? "bg-success"
-                                    : "bg-danger"
-                                }`}
-                              >
-                                {preScreen.signatureCheck.signaturesDetected
-                                  ? preScreen.signatureCheck.missingSignatureLines.length > 0
-                                    ? "Partially Signed"
-                                    : "Signatures Detected"
-                                  : "No Signatures Detected"}
-                              </span>
-                            </div>
-                            {preScreen.signatureCheck.visualNotes && (
-                              <div className="text-muted">
-                                {preScreen.signatureCheck.visualNotes}
-                              </div>
-                            )}
-                          </div>
-
-                          {preScreen.checklistEvaluation.length > 0 && (
-                            <div className="row g-2">
-                              {preScreen.checklistEvaluation.map((row, idx) => (
-                                <div className="col-md-6" key={idx}>
-                                  <div className="border rounded p-3 bg-white h-100">
-                                    <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
-                                      <span className="fw-medium">{row.requirement}</span>
-                                      <span
-                                        className={`badge ${row.met ? "bg-success" : "bg-danger"}`}
-                                      >
-                                        {row.met ? "Met" : "Missing"}
-                                      </span>
-                                    </div>
-                                    <div className="text-muted" style={{ fontSize: "0.75rem" }}>
-                                      {row.evidence}
-                                    </div>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Description & Registration Link */}
-                  <div className="row g-3">
-                    <div className="col-lg-7">
-                      <div className="card h-100">
-                        <div className="card-header">
-                          <h3 className="h6 card-title mb-0">Proposal Description</h3>
-                        </div>
-                        <div className="card-body small text-body">
-                          {decoded.cleanDescription || "No description provided."}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="col-lg-5">
-                      <div className="card h-100">
-                        <div className="card-header">
-                          <h3 className="h6 card-title mb-0">Registration Link</h3>
-                        </div>
-                        <div className="card-body d-flex align-items-center justify-content-between gap-2 small">
-                          <span className="text-truncate text-muted">
-                            {selected.external_registration_link ||
-                              selected.registration_link ||
-                              "No external registration link provided"}
-                          </span>
-                          {(selected.external_registration_link || selected.registration_link) && (
-                            <a
-                              href={
-                                selected.external_registration_link || selected.registration_link
-                              }
-                              target="_blank"
-                              rel="noreferrer"
-                              className="btn btn-sm btn-outline-primary flex-shrink-0"
-                            >
-                              Open <i className="bi bi-box-arrow-up-right ms-1" />
-                            </a>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* RA 8792 Endorsement Seal when Approved */}
-                  {(normalizedStatus(selected.status) === "approved" ||
-                    normalizedStatus(selected.status) === "completed") && (
-                    <div className="alert alert-success d-flex flex-column gap-2 mb-0 small">
-                      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                        <span className="fw-semibold">
-                          <i className="bi bi-shield-check me-1" /> Institutional Clearance
-                          Endorsement
+                      </td>
+                      <td>
+                        <span className="badge bg-light text-secondary border">
+                          {routing === "with_budget" ? "With-Budget" : "No-Budget"}
                         </span>
-                        <span className="badge bg-success">RA 8792 Signed</span>
-                      </div>
-                      {selected.clearance_hash && (
-                        <div className="font-monospace bg-white border border-success-subtle rounded p-2 text-break text-body">
-                          SHA-256: {selected.clearance_hash}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {actionFeedback && (
-                    <div role="alert" className="alert alert-danger mb-0 small">
-                      {actionFeedback}
-                    </div>
-                  )}
-                </div>
-
-                {/* Docked Sticky Human Decision Bar */}
-                {normalizedStatus(selected.status) === "pending" && (
-                  <div className="cs-split-detail-footer">
-                    <button
-                      type="button"
-                      disabled={actionLoading}
-                      onClick={() => void handleDecision("rejected")}
-                      className="btn btn-sm btn-outline-danger"
-                    >
-                      Reject
-                    </button>
-                    <button
-                      type="button"
-                      disabled={actionLoading}
-                      onClick={() => {
-                        if (preScreen && auditStatus === "DEFECTIVE" && !revisionRemarks.trim()) {
-                          setRevisionRemarks(formatDefectsForRevisionNote(preScreen));
-                        }
-                        setShowRevisionModal(true);
-                      }}
-                      className="btn btn-sm btn-outline-warning text-dark"
-                    >
-                      Request Revision
-                    </button>
-                    <button
-                      type="button"
-                      disabled={actionLoading}
-                      onClick={() => void handleDecision("approved")}
-                      className="btn btn-sm btn-success"
-                    >
-                      <i className="bi bi-check-circle me-1" aria-hidden="true" />
-                      Approve &amp; Endorse (SHA-256)
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-          </section>
-        </div>
-      )}
-
-      {/* Revision Modal */}
-      {showRevisionModal && selected && (
-        <div className="metis-react-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content">
-              <div className="modal-header">
-                <h5 className="modal-title">Request Revision</h5>
-                <button
-                  type="button"
-                  className="btn-close"
-                  onClick={() => setShowRevisionModal(false)}
-                  aria-label="Close"
-                />
-              </div>
-              <div className="modal-body">
-                <label htmlFor="dept-rev-notes" className="form-label small text-muted">
-                  Specify missing signatures, documents, or details to correct:
-                </label>
-                <textarea
-                  id="dept-rev-notes"
-                  rows={4}
-                  value={revisionRemarks}
-                  onChange={(e) => setRevisionRemarks(e.target.value)}
-                  placeholder="Enter revision remarks..."
-                  className="form-control"
-                />
-              </div>
-              <div className="modal-footer">
-                <button
-                  type="button"
-                  onClick={() => setShowRevisionModal(false)}
-                  className="btn btn-outline-secondary btn-sm"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={!revisionRemarks.trim() || actionLoading}
-                  onClick={() => void handleDecision("needs_revision")}
-                  className="btn btn-primary btn-sm"
-                >
-                  Send Revision Request
-                </button>
-              </div>
-            </div>
+                      </td>
+                      <td>
+                        <PriorityBadge
+                          tier={triage.priorityTier}
+                          complexity={triage.complexityScore}
+                        />
+                      </td>
+                      <td>
+                        <StatusBadge status={item.status} />
+                      </td>
+                      <td className="text-end">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setInspectingEventId(item.event_id);
+                          }}
+                          className="btn btn-sm btn-primary"
+                        >
+                          Review
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
