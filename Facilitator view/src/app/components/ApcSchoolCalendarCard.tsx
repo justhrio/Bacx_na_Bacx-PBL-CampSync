@@ -41,10 +41,7 @@ export function ApcSchoolCalendarCard() {
       <div className="card">
         <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
           <div>
-            <h2 className="h5 card-title mb-0">
-              <i className="bi bi-calendar3 me-2 text-primary" aria-hidden="true" />
-              Asia Pacific College School Calendar
-            </h2>
+            <h2 className="h5 card-title mb-0">Asia Pacific College School Calendar</h2>
             <small className="text-muted">{current.subtitle}</small>
           </div>
 

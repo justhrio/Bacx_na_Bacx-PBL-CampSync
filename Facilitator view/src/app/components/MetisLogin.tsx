@@ -48,47 +48,44 @@ interface PortalLoginMeta {
 const PORTAL_META: Record<MetisPortalRole, PortalLoginMeta> = {
   admin: {
     badge: "Admin Coordinator",
-    heading: "Sign in",
-    subtitle: "Use your school-issued email to access the Admin Coordinator workspace.",
+    heading: "Admin Coordinator Sign In",
+    subtitle: "Enter your Asia Pacific College coordinator account to open the clearance queue.",
     placeholderEmail: "coordinator@apc.edu.ph",
     defaultRememberKey: "campussync_admin_remembered_email",
-    asideQuote:
-      "Institutional event clearance, survey distribution, and governance in one workspace.",
+    asideQuote: "Asia Pacific College · Student Activities Office",
     asidePoints: [
-      "Review prioritized event proposals and verify attached clearance documents.",
-      "Issue human-verified approval seals, revision remarks, or formal rejections.",
-      "Publish post-event evaluation links and dispatch approved notices to mailing groups.",
-      "Manage facilitator accounts, mailing list aliases, and live turnout reports.",
+      "UC-02 · Facilitator Registry and institutional mailing list management.",
+      "UC-04 · P1–P3 proposal clearance queue, document inspection, and RA 8792 endorsement seals.",
+      "UC-05 & UC-08 · Post-event evaluation surveys and BCC campus email dispatch.",
+      "UC-06 & UC-07 · Facilitator announcements and live turnout reporting with CSV export.",
     ],
   },
   department_head: {
     badge: "Department Head",
-    heading: "Sign in",
-    subtitle: "Use your school-issued email to access the Department Head workspace.",
+    heading: "Department Head Sign In",
+    subtitle: "Enter your school-issued Department Head account to review pending proposals.",
     placeholderEmail: "depthead@apc.edu.ph",
     defaultRememberKey: "campussync_depthead_remembered_email",
-    asideQuote:
-      "Focused proposal endorsement, post-event surveys, and turnout reporting for your department.",
+    asideQuote: "Asia Pacific College · Department Review Portal",
     asidePoints: [
-      "Review pending event proposals organized by urgency and operational requirements.",
-      "Inspect attached PDFs, compliance summaries, and adviser sign-off status inline.",
-      "Endorse proposals, request revisions with remarks, or record formal decisions.",
-      "Manage department evaluation forms, analyze attendee feedback, and export CSV reports.",
+      "UC-04 · Priority-sorted proposal review, attached PDF inspection, and endorsement decisions.",
+      "UC-05 · Post-event survey creation, publication, and active/closed management.",
+      "UC-06 · Institutional announcements broadcast to student organization facilitators.",
+      "UC-07 · Department turnout reports, feedback summaries, and CSV export.",
     ],
   },
   facilitator: {
     badge: "Activity Facilitator",
-    heading: "Sign in",
-    subtitle: "Use your school-issued organization email to access the Facilitator workspace.",
+    heading: "Facilitator Sign In",
+    subtitle: "Enter your school-issued student organization account to manage event proposals.",
     placeholderEmail: "facilitator@apc.edu.ph",
     defaultRememberKey: "campussync_facilitator_remembered_email",
-    asideQuote:
-      "Submit complete event proposals, track clearance status, and review organization feedback.",
+    asideQuote: "Asia Pacific College · Student Organization Portal",
     asidePoints: [
-      "Prepare guided event proposals with adviser-signed forms and required venue waivers.",
-      "Track live approval progress, revision remarks, and signed clearance receipts.",
-      "Edit and resubmit revised proposals with updated supporting documents.",
-      "Monitor official announcements and read-only turnout reports for your organization.",
+      "UC-03 · Upload signed APF and venue waivers, review auto-filled details, and submit proposals.",
+      "UC-03 · Track clearance status, respond to revision remarks, and download approval receipts.",
+      "UC-06 · Read official notices and reference the Asia Pacific College academic calendar.",
+      "UC-07 · View read-only turnout and attendee feedback summaries for your organization.",
     ],
   },
 };
@@ -359,31 +356,33 @@ export function MetisLogin({
         </p>
       </main>
 
-      <aside className="auth-aside" aria-label="Portal overview">
+      <aside className="auth-aside" aria-label="Portal scope">
         <div className="auth-aside-inner">
+          <div
+            className="text-uppercase fw-semibold text-muted mb-2"
+            style={{ fontSize: "0.6875rem", letterSpacing: "0.06em" }}
+          >
+            CampusSync · {meta.badge}
+          </div>
           <p className="auth-quote">{meta.asideQuote}</p>
-          <ul className="auth-points">
+          <ul className="auth-points border-top pt-3">
             {meta.asidePoints.map((point) => (
               <li key={point}>
-                <i className="bi bi-check" aria-hidden="true" />
+                <i className="bi bi-dash" aria-hidden="true" />
                 <span>{point}</span>
               </li>
             ))}
           </ul>
-          <dl className="auth-stats">
+          <div className="border-top pt-3 d-flex flex-column gap-1 small text-muted">
             <div>
-              <dt>RA 8792</dt>
-              <dd>Approval Seals</dd>
+              <span className="fw-semibold text-body">RA 8792</span> · SHA-256 digital approval
+              verification
             </div>
             <div>
-              <dt>RA 10173</dt>
-              <dd>Privacy Scoped</dd>
+              <span className="fw-semibold text-body">RA 10173</span> · Role-scoped records and
+              BCC campus distribution
             </div>
-            <div>
-              <dt>APC</dt>
-              <dd>CampusSync</dd>
-            </div>
-          </dl>
+          </div>
         </div>
       </aside>
     </div>

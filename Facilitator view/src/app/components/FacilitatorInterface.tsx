@@ -560,17 +560,17 @@ export function FacilitatorInterface({
       xaxis: {
         categories: ["Pending", "Approved", "Needs Revision", "Rejected"],
       },
-      colors: ["#2563eb"],
+      colors: ["#1b3b6f"],
       plotOptions: {
         bar: {
-          borderRadius: 6,
-          columnWidth: "46%",
-          distributed: true,
+          borderRadius: 4,
+          columnWidth: "42%",
+          distributed: false,
         },
       },
       legend: { show: false },
       dataLabels: { enabled: true },
-      grid: { borderColor: "#e4e4e7", strokeDashArray: 4 },
+      grid: { borderColor: "#dfe3ea", strokeDashArray: 4 },
       yaxis: { forceNiceScale: true, labels: { formatter: (v) => String(Math.round(v)) } },
     }),
     [pendingCount, approvedCount, revisionEvents.length, rejectedCount]
@@ -589,10 +589,10 @@ export function FacilitatorInterface({
           r.title.length > 18 ? `${r.title.slice(0, 18)}…` : r.title
         ),
       },
-      colors: ["#94a3b8", "#2563eb"],
-      plotOptions: { bar: { borderRadius: 4, columnWidth: "55%" } },
+      colors: ["#94a0b2", "#1b3b6f"],
+      plotOptions: { bar: { borderRadius: 4, columnWidth: "52%" } },
       dataLabels: { enabled: false },
-      grid: { borderColor: "#e4e4e7", strokeDashArray: 4 },
+      grid: { borderColor: "#dfe3ea", strokeDashArray: 4 },
       legend: { position: "top", horizontalAlign: "right" },
     };
   }, [reportsBundle]);
@@ -628,23 +628,23 @@ export function FacilitatorInterface({
 
   const pageMeta: Record<FacilitatorNav, { title: string; subtitle: string }> = {
     home: {
-      title: `Welcome back, ${currentUser?.full_name || "Facilitator"}`,
-      subtitle: `${currentUser?.organization || "Student Organization"} · Institutional announcements, APC school calendar & clearance status`,
+      title: "Facilitator Workspace",
+      subtitle: `${currentUser?.organization || "Student Organization"} · Announcements, APC calendar, and proposal status`,
     },
     submit: {
       title: editingEvent
-        ? `Edit & Resubmit Proposal (#${editingEvent.event_id})`
+        ? `Revise Proposal #${editingEvent.event_id}`
         : "Submit Event Proposal",
       subtitle:
-        "Attach your signed clearance documents first to auto-fill event details, then review before submitting (PDF, PNG, or JPEG ≤ 15 MB)",
+        "Attach signed clearance forms first to populate event details, then review before submitting (PDF, PNG, or JPEG ≤ 15 MB)",
     },
     submitted: {
       title: "Submitted Proposals",
-      subtitle: "Track clearance status, reviewer feedback, and RA 8792 signed endorsement receipts",
+      subtitle: "Clearance status, reviewer remarks, and RA 8792 approval receipts",
     },
     reports: {
       title: "Organization Event Reports",
-      subtitle: `Read-only turnout and attendee feedback summaries for ${currentUser?.organization || "your organization"}`,
+      subtitle: `Read-only turnout and attendee evaluation summaries for ${currentUser?.organization || "your organization"}`,
     },
   };
 
@@ -709,14 +709,13 @@ export function FacilitatorInterface({
           <div className="card">
             <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
               <div className="d-flex align-items-center gap-2">
-                <i className="bi bi-megaphone text-primary" aria-hidden="true" />
                 <h2 className="h5 card-title mb-0">Institutional Announcements</h2>
-                <span className="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">
-                  {announcements.length} {announcements.length === 1 ? "Notice" : "Notices"}
+                <span className="badge bg-light text-secondary border tabular-nums">
+                  {announcements.length}
                 </span>
               </div>
               <small className="text-muted">
-                Latest notices from Admin Coordinators &amp; Department Heads
+                Notices from Admin Coordinators &amp; Department Heads
               </small>
             </div>
             <div className="card-body">
@@ -726,9 +725,9 @@ export function FacilitatorInterface({
                 </div>
               ) : (
                 <div className="d-flex flex-column gap-3">
-                  {/* Featured Latest Announcement */}
+                  {/* Featured Latest Announcement — solid white + 3px APC Navy rail */}
                   {announcements[0] && (
-                    <div className="border border-primary-subtle rounded p-3 bg-primary bg-opacity-10">
+                    <div className="cs-notice-featured">
                       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
                         <div className="d-flex align-items-center gap-2">
                           <span className="badge bg-primary">Latest</span>
@@ -736,26 +735,29 @@ export function FacilitatorInterface({
                             {announcements[0].title}
                           </h3>
                         </div>
-                        <small className="text-muted fw-medium">
+                        <small className="text-muted tabular-nums">
                           {announcements[0].created_at}
                         </small>
                       </div>
-                      <p className="mb-0 small text-body">{announcements[0].content}</p>
+                      <p className="mb-0 small text-secondary">{announcements[0].content}</p>
                     </div>
                   )}
 
-                  {/* Additional Recent Announcements */}
+                  {/* Additional Recent Announcements — clean hairline list */}
                   {announcements.length > 1 && (
-                    <div className="row g-3">
+                    <div className="border-top">
                       {announcements.slice(1, 5).map((ann) => (
-                        <div className="col-md-6" key={ann.id}>
-                          <div className="border rounded p-3 bg-light h-100">
-                            <div className="d-flex justify-content-between align-items-start gap-2 mb-1">
-                              <div className="fw-semibold small text-body">{ann.title}</div>
-                              <small className="text-muted flex-shrink-0">{ann.created_at}</small>
-                            </div>
-                            <p className="mb-0 small text-muted">{ann.content}</p>
+                        <div
+                          key={ann.id}
+                          className="py-2 py-md-3 border-bottom d-flex flex-column gap-1"
+                        >
+                          <div className="d-flex flex-wrap justify-content-between align-items-baseline gap-2">
+                            <div className="fw-semibold small text-body">{ann.title}</div>
+                            <small className="text-muted tabular-nums flex-shrink-0">
+                              {ann.created_at}
+                            </small>
                           </div>
+                          <p className="mb-0 small text-muted">{ann.content}</p>
                         </div>
                       ))}
                     </div>
@@ -765,71 +767,27 @@ export function FacilitatorInterface({
             </div>
           </div>
 
-          {/* 2. Metis 4-Column KPI Row */}
-          <div className="row g-3 g-lg-4">
-            <div className="col-sm-6 col-xl-3">
-              <div className="card stats-card">
-                <div className="card-body">
-                  <div className="d-flex align-items-center">
-                    <div className="stats-icon bg-primary bg-opacity-10 text-primary flex-shrink-0">
-                      <i className="bi bi-folder2-open" aria-hidden="true" />
-                    </div>
-                    <div className="ms-3">
-                      <p className="h6 mb-0 text-muted">Total Proposals</p>
-                      <div className="h3 mb-0 tabular-nums">{events.length}</div>
-                      <small className="text-muted">All submissions</small>
-                    </div>
-                  </div>
-                </div>
-              </div>
+          {/* 2. Unified 1px Hairline Metric Strip (replaces 4-box icon-tile cards) */}
+          <div className="cs-metric-strip" aria-label="Proposal summary">
+            <div className="cs-metric-cell">
+              <div className="cs-metric-label">Total Proposals</div>
+              <div className="cs-metric-value">{events.length}</div>
+              <div className="cs-metric-sub">All submissions</div>
             </div>
-            <div className="col-sm-6 col-xl-3">
-              <div className="card stats-card">
-                <div className="card-body">
-                  <div className="d-flex align-items-center">
-                    <div className="stats-icon bg-success bg-opacity-10 text-success flex-shrink-0">
-                      <i className="bi bi-shield-check" aria-hidden="true" />
-                    </div>
-                    <div className="ms-3">
-                      <p className="h6 mb-0 text-muted">Approved</p>
-                      <div className="h3 mb-0 tabular-nums">{approvedCount}</div>
-                      <small className="text-success-emphasis">RA 8792 endorsed</small>
-                    </div>
-                  </div>
-                </div>
-              </div>
+            <div className="cs-metric-cell">
+              <div className="cs-metric-label">Approved</div>
+              <div className="cs-metric-value text-success">{approvedCount}</div>
+              <div className="cs-metric-sub">RA 8792 endorsed</div>
             </div>
-            <div className="col-sm-6 col-xl-3">
-              <div className="card stats-card">
-                <div className="card-body">
-                  <div className="d-flex align-items-center">
-                    <div className="stats-icon bg-info bg-opacity-10 text-info flex-shrink-0">
-                      <i className="bi bi-hourglass-split" aria-hidden="true" />
-                    </div>
-                    <div className="ms-3">
-                      <p className="h6 mb-0 text-muted">Pending Review</p>
-                      <div className="h3 mb-0 tabular-nums">{pendingCount}</div>
-                      <small className="text-muted">In clearance queue</small>
-                    </div>
-                  </div>
-                </div>
-              </div>
+            <div className="cs-metric-cell">
+              <div className="cs-metric-label">Pending Review</div>
+              <div className="cs-metric-value">{pendingCount}</div>
+              <div className="cs-metric-sub">In clearance queue</div>
             </div>
-            <div className="col-sm-6 col-xl-3">
-              <div className="card stats-card">
-                <div className="card-body">
-                  <div className="d-flex align-items-center">
-                    <div className="stats-icon bg-warning bg-opacity-10 text-warning flex-shrink-0">
-                      <i className="bi bi-exclamation-triangle" aria-hidden="true" />
-                    </div>
-                    <div className="ms-3">
-                      <p className="h6 mb-0 text-muted">Needs Revision</p>
-                      <div className="h3 mb-0 tabular-nums">{revisionEvents.length}</div>
-                      <small className="text-warning-emphasis">Action required</small>
-                    </div>
-                  </div>
-                </div>
-              </div>
+            <div className="cs-metric-cell">
+              <div className="cs-metric-label">Needs Revision</div>
+              <div className="cs-metric-value text-warning-emphasis">{revisionEvents.length}</div>
+              <div className="cs-metric-sub">Action required</div>
             </div>
           </div>
 
@@ -863,11 +821,8 @@ export function FacilitatorInterface({
           {/* Action Required: Revision Deadlines */}
           <div className="card">
             <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-              <h2 className="h5 card-title mb-0">
-                <i className="bi bi-bell me-2 text-warning" aria-hidden="true" />
-                Action Required: Revision Deadlines
-              </h2>
-              <span className="badge bg-warning bg-opacity-25 text-warning-emphasis border border-warning-subtle">
+              <h2 className="h5 card-title mb-0">Action Required: Revision Deadlines</h2>
+              <span className="badge bg-light text-secondary border tabular-nums">
                 {revisionEvents.length} Pending Action
               </span>
             </div>
@@ -1616,80 +1571,32 @@ export function FacilitatorInterface({
       {/* ── TAB 4: EVENT REPORTS (UC-07 ORG-SCOPED READ-ONLY WITH APEXCHARTS) ── */}
       {activeNav === "reports" && (
         <div className="d-flex flex-column gap-4">
-          <div className="row g-3 g-lg-4">
-            <div className="col-sm-6 col-xl-3">
-              <div className="card stats-card">
-                <div className="card-body">
-                  <div className="d-flex align-items-center">
-                    <div className="stats-icon bg-primary bg-opacity-10 text-primary flex-shrink-0">
-                      <i className="bi bi-calendar-event" aria-hidden="true" />
-                    </div>
-                    <div className="ms-3">
-                      <p className="h6 mb-0 text-muted">Org Events</p>
-                      <div className="h3 mb-0 tabular-nums">
-                        {reportsBundle?.kpis.totalEvents ?? 0}
-                      </div>
-                      <small className="text-muted">Read-only scope</small>
-                    </div>
-                  </div>
-                </div>
-              </div>
+          <div className="cs-metric-strip" aria-label="Organization event report metrics">
+            <div className="cs-metric-cell">
+              <div className="cs-metric-label">Org Events</div>
+              <div className="cs-metric-value">{reportsBundle?.kpis.totalEvents ?? 0}</div>
+              <div className="cs-metric-sub">Read-only scope</div>
             </div>
-            <div className="col-sm-6 col-xl-3">
-              <div className="card stats-card">
-                <div className="card-body">
-                  <div className="d-flex align-items-center">
-                    <div className="stats-icon bg-success bg-opacity-10 text-success flex-shrink-0">
-                      <i className="bi bi-chat-square-text" aria-hidden="true" />
-                    </div>
-                    <div className="ms-3">
-                      <p className="h6 mb-0 text-muted">Responses</p>
-                      <div className="h3 mb-0 tabular-nums">
-                        {reportsBundle?.kpis.totalAnswered ?? 0}
-                      </div>
-                      <small className="text-muted">Attendee evaluations</small>
-                    </div>
-                  </div>
-                </div>
-              </div>
+            <div className="cs-metric-cell">
+              <div className="cs-metric-label">Responses</div>
+              <div className="cs-metric-value">{reportsBundle?.kpis.totalAnswered ?? 0}</div>
+              <div className="cs-metric-sub">Attendee evaluations</div>
             </div>
-            <div className="col-sm-6 col-xl-3">
-              <div className="card stats-card">
-                <div className="card-body">
-                  <div className="d-flex align-items-center">
-                    <div className="stats-icon bg-info bg-opacity-10 text-info flex-shrink-0">
-                      <i className="bi bi-people" aria-hidden="true" />
-                    </div>
-                    <div className="ms-3">
-                      <p className="h6 mb-0 text-muted">Participation</p>
-                      <div className="h3 mb-0 tabular-nums">
-                        {reportsBundle?.kpis.overallParticipationRate ?? 0}%
-                      </div>
-                      <small className="text-muted">Turnout rate</small>
-                    </div>
-                  </div>
-                </div>
+            <div className="cs-metric-cell">
+              <div className="cs-metric-label">Participation</div>
+              <div className="cs-metric-value">
+                {reportsBundle?.kpis.overallParticipationRate ?? 0}%
               </div>
+              <div className="cs-metric-sub">Turnout rate</div>
             </div>
-            <div className="col-sm-6 col-xl-3">
-              <div className="card stats-card">
-                <div className="card-body">
-                  <div className="d-flex align-items-center">
-                    <div className="stats-icon bg-warning bg-opacity-10 text-warning flex-shrink-0">
-                      <i className="bi bi-star" aria-hidden="true" />
-                    </div>
-                    <div className="ms-3">
-                      <p className="h6 mb-0 text-muted">Mean Rating</p>
-                      <div className="h3 mb-0 tabular-nums">
-                        {reportsBundle?.kpis.overallMeanRating != null
-                          ? `${reportsBundle.kpis.overallMeanRating.toFixed(1)} / 5`
-                          : "–"}
-                      </div>
-                      <small className="text-muted">Post-event score</small>
-                    </div>
-                  </div>
-                </div>
+            <div className="cs-metric-cell">
+              <div className="cs-metric-label">Mean Rating</div>
+              <div className="cs-metric-value">
+                {reportsBundle?.kpis.overallMeanRating != null
+                  ? `${reportsBundle.kpis.overallMeanRating.toFixed(1)} / 5`
+                  : "–"}
               </div>
+              <div className="cs-metric-sub">Post-event score</div>
             </div>
           </div>
 

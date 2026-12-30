@@ -386,20 +386,20 @@ export function DepartmentHeadInterface({
 
   const pageMeta: Record<DeptNavView, { title: string; subtitle: string }> = {
     Home: {
-      title: "Department Overview",
-      subtitle: `${currentUser.department || currentUser.organization} · Clearance pipeline & facilitator announcements`,
+      title: "Department Head Workspace",
+      subtitle: `${currentUser.department || currentUser.organization} · Clearance queue and facilitator notices`,
     },
     "Proposal Approvals": {
       title: "Proposal Approvals",
-      subtitle: "Review prioritized student proposals, inspect documents, and record human endorsement decisions",
+      subtitle: "P1–P3 proposal queue, document inspection, and human endorsement decisions",
     },
     "Event Surveys": {
       title: "Event Surveys",
-      subtitle: "Create manual or drafted post-event evaluations, manage active links, and review live responses",
+      subtitle: "Post-event questionnaires, active links, and collected responses",
     },
     "Event Reports": {
       title: "Event Reports",
-      subtitle: "Live turnout KPIs, attendance comparisons, feedback diagnostics, and CSV export",
+      subtitle: "Turnout metrics, evaluation summaries, and CSV export",
     },
   };
 
@@ -561,13 +561,13 @@ function DeptHomeView({
       xaxis: {
         categories: ["P1 Urgent", "P2 Standard", "P3 Advance", "Approved"],
       },
-      colors: ["#dc2626", "#f59e0b", "#64748b", "#16a34a"],
+      colors: ["#b91c1c", "#b45309", "#64748b", "#15803d"],
       plotOptions: {
-        bar: { borderRadius: 6, columnWidth: "46%", distributed: true },
+        bar: { borderRadius: 4, columnWidth: "42%", distributed: true },
       },
       legend: { show: false },
       dataLabels: { enabled: true },
-      grid: { borderColor: "#e4e4e7", strokeDashArray: 4 },
+      grid: { borderColor: "#dfe3ea", strokeDashArray: 4 },
       yaxis: { forceNiceScale: true, labels: { formatter: (v) => String(Math.round(v)) } },
     }),
     [p1Count, p2Count, p3Count, approvedCount]
@@ -597,71 +597,27 @@ function DeptHomeView({
 
   return (
     <div className="d-flex flex-column gap-4">
-      {/* Metis 4-Column KPI Row */}
-      <div className="row g-3 g-lg-4">
-        <div className="col-sm-6 col-xl-3">
-          <div className="card stats-card">
-            <div className="card-body">
-              <div className="d-flex align-items-center">
-                <div className="stats-icon bg-primary bg-opacity-10 text-primary flex-shrink-0">
-                  <i className="bi bi-clipboard-check" aria-hidden="true" />
-                </div>
-                <div className="ms-3">
-                  <p className="h6 mb-0 text-muted">Pending Review</p>
-                  <div className="h3 mb-0 tabular-nums">{pendingEvents.length}</div>
-                  <small className="text-muted">Awaiting decision</small>
-                </div>
-              </div>
-            </div>
-          </div>
+      {/* Unified 1px Hairline Metric Strip */}
+      <div className="cs-metric-strip" aria-label="Department overview metrics">
+        <div className="cs-metric-cell">
+          <div className="cs-metric-label">Pending Review</div>
+          <div className="cs-metric-value">{pendingEvents.length}</div>
+          <div className="cs-metric-sub">Awaiting decision</div>
         </div>
-        <div className="col-sm-6 col-xl-3">
-          <div className="card stats-card">
-            <div className="card-body">
-              <div className="d-flex align-items-center">
-                <div className="stats-icon bg-danger bg-opacity-10 text-danger flex-shrink-0">
-                  <i className="bi bi-exclamation-triangle" aria-hidden="true" />
-                </div>
-                <div className="ms-3">
-                  <p className="h6 mb-0 text-muted">P1 Urgent</p>
-                  <div className="h3 mb-0 tabular-nums">{p1Count}</div>
-                  <small className="text-danger-emphasis">High priority queue</small>
-                </div>
-              </div>
-            </div>
-          </div>
+        <div className="cs-metric-cell">
+          <div className="cs-metric-label">P1 Urgent</div>
+          <div className="cs-metric-value text-danger">{p1Count}</div>
+          <div className="cs-metric-sub">High priority queue</div>
         </div>
-        <div className="col-sm-6 col-xl-3">
-          <div className="card stats-card">
-            <div className="card-body">
-              <div className="d-flex align-items-center">
-                <div className="stats-icon bg-success bg-opacity-10 text-success flex-shrink-0">
-                  <i className="bi bi-shield-check" aria-hidden="true" />
-                </div>
-                <div className="ms-3">
-                  <p className="h6 mb-0 text-muted">Approved Events</p>
-                  <div className="h3 mb-0 tabular-nums">{approvedCount}</div>
-                  <small className="text-success-emphasis">RA 8792 endorsed</small>
-                </div>
-              </div>
-            </div>
-          </div>
+        <div className="cs-metric-cell">
+          <div className="cs-metric-label">Approved Events</div>
+          <div className="cs-metric-value text-success">{approvedCount}</div>
+          <div className="cs-metric-sub">RA 8792 endorsed</div>
         </div>
-        <div className="col-sm-6 col-xl-3">
-          <div className="card stats-card">
-            <div className="card-body">
-              <div className="d-flex align-items-center">
-                <div className="stats-icon bg-info bg-opacity-10 text-info flex-shrink-0">
-                  <i className="bi bi-ui-checks" aria-hidden="true" />
-                </div>
-                <div className="ms-3">
-                  <p className="h6 mb-0 text-muted">Active Surveys</p>
-                  <div className="h3 mb-0 tabular-nums">{activeSurveysCount}</div>
-                  <small className="text-muted">Collecting evaluations</small>
-                </div>
-              </div>
-            </div>
-          </div>
+        <div className="cs-metric-cell">
+          <div className="cs-metric-label">Active Surveys</div>
+          <div className="cs-metric-value">{activeSurveysCount}</div>
+          <div className="cs-metric-sub">Collecting evaluations</div>
         </div>
       </div>
 
@@ -1046,51 +1002,27 @@ function ProposalApprovalsView({
           </div>
         </div>
 
-        {/* 4-Up Logistics Stats */}
-        <div className="row g-3">
-          <div className="col-sm-6 col-xl-3">
-            <div className="card h-100">
-              <div className="card-body py-3">
-                <div className="small text-muted mb-1">
-                  <i className="bi bi-calendar-event me-1 text-primary" /> Date
-                </div>
-                <div className="fw-semibold">{formatEventDateDisplay(selected.event_date)}</div>
-              </div>
+        {/* Hairline Logistics Strip */}
+        <div className="cs-metric-strip" aria-label="Proposal logistics">
+          <div className="cs-metric-cell">
+            <div className="cs-metric-label">Date</div>
+            <div className="cs-metric-value-sm">{formatEventDateDisplay(selected.event_date)}</div>
+          </div>
+          <div className="cs-metric-cell">
+            <div className="cs-metric-label">Schedule</div>
+            <div className="cs-metric-value-sm">
+              {selected.start_time || "--"} – {selected.end_time || "--"}
             </div>
           </div>
-          <div className="col-sm-6 col-xl-3">
-            <div className="card h-100">
-              <div className="card-body py-3">
-                <div className="small text-muted mb-1">
-                  <i className="bi bi-clock me-1 text-primary" /> Schedule
-                </div>
-                <div className="fw-semibold">
-                  {selected.start_time || "--"} – {selected.end_time || "--"}
-                </div>
-              </div>
-            </div>
+          <div className="cs-metric-cell">
+            <div className="cs-metric-label">Venue</div>
+            <div className="cs-metric-value-sm text-truncate">{selected.venue || "No venue"}</div>
           </div>
-          <div className="col-sm-6 col-xl-3">
-            <div className="card h-100">
-              <div className="card-body py-3">
-                <div className="small text-muted mb-1">
-                  <i className="bi bi-geo-alt me-1 text-primary" /> Venue
-                </div>
-                <div className="fw-semibold text-truncate">{selected.venue || "No venue"}</div>
-              </div>
-            </div>
-          </div>
-          <div className="col-sm-6 col-xl-3">
-            <div className="card h-100">
-              <div className="card-body py-3">
-                <div className="small text-muted mb-1">
-                  <i className="bi bi-people me-1 text-primary" /> Expected Crowd
-                </div>
-                <div className="fw-semibold">
-                  {selected.proposed_attendees ? `${selected.proposed_attendees} attendees` : "Unspecified"}
-                  {selected.has_external_guests ? " · External Guests" : ""}
-                </div>
-              </div>
+          <div className="cs-metric-cell">
+            <div className="cs-metric-label">Expected Crowd</div>
+            <div className="cs-metric-value-sm">
+              {selected.proposed_attendees ? `${selected.proposed_attendees} attendees` : "Unspecified"}
+              {selected.has_external_guests ? " · External Guests" : ""}
             </div>
           </div>
         </div>
@@ -1099,7 +1031,6 @@ function ProposalApprovalsView({
         <div className="card">
           <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <h3 className="h6 card-title mb-0 fw-semibold">
-              <i className="bi bi-file-earmark-check me-2 text-primary" aria-hidden="true" />
               Document Verification &amp; Executive Summary
             </h3>
             {docCheckState === "PROCESSING" ? (
@@ -2351,10 +2282,10 @@ function EventReportsView({
           r.title.length > 16 ? `${r.title.slice(0, 16)}…` : r.title
         ),
       },
-      colors: ["#94a3b8", "#2563eb"],
-      plotOptions: { bar: { borderRadius: 4, columnWidth: "55%" } },
+      colors: ["#94a0b2", "#1b3b6f"],
+      plotOptions: { bar: { borderRadius: 4, columnWidth: "52%" } },
       dataLabels: { enabled: false },
-      grid: { borderColor: "#e4e4e7", strokeDashArray: 4 },
+      grid: { borderColor: "#dfe3ea", strokeDashArray: 4 },
       legend: { position: "top", horizontalAlign: "right" },
     };
   }, [rows]);
@@ -2368,7 +2299,7 @@ function EventReportsView({
       chart: { type: "donut" },
       series: [approved, pending, revision, rejected],
       labels: ["Approved", "Pending", "Needs Revision", "Rejected"],
-      colors: ["#16a34a", "#2563eb", "#f59e0b", "#dc2626"],
+      colors: ["#15803d", "#1b3b6f", "#b45309", "#b91c1c"],
       legend: { position: "bottom" },
       dataLabels: { enabled: false },
     };
@@ -2406,74 +2337,28 @@ function EventReportsView({
 
   return (
     <div className="d-flex flex-column gap-4">
-      {/* 4-Col KPI Row */}
-      <div className="row g-3 g-lg-4">
-        <div className="col-sm-6 col-xl-3">
-          <div className="card stats-card">
-            <div className="card-body">
-              <div className="d-flex align-items-center">
-                <div className="stats-icon bg-primary bg-opacity-10 text-primary flex-shrink-0">
-                  <i className="bi bi-calendar-event" aria-hidden="true" />
-                </div>
-                <div className="ms-3">
-                  <p className="h6 mb-0 text-muted">Total Events</p>
-                  <div className="h3 mb-0 tabular-nums">{reportsBundle?.kpis.totalEvents ?? 0}</div>
-                </div>
-              </div>
-            </div>
+      {/* Unified 1px Hairline Metric Strip */}
+      <div className="cs-metric-strip" aria-label="Department event report metrics">
+        <div className="cs-metric-cell">
+          <div className="cs-metric-label">Total Events</div>
+          <div className="cs-metric-value">{reportsBundle?.kpis.totalEvents ?? 0}</div>
+        </div>
+        <div className="cs-metric-cell">
+          <div className="cs-metric-label">Responses</div>
+          <div className="cs-metric-value">{reportsBundle?.kpis.totalAnswered ?? 0}</div>
+        </div>
+        <div className="cs-metric-cell">
+          <div className="cs-metric-label">Participation</div>
+          <div className="cs-metric-value">
+            {reportsBundle?.kpis.overallParticipationRate ?? 0}%
           </div>
         </div>
-        <div className="col-sm-6 col-xl-3">
-          <div className="card stats-card">
-            <div className="card-body">
-              <div className="d-flex align-items-center">
-                <div className="stats-icon bg-success bg-opacity-10 text-success flex-shrink-0">
-                  <i className="bi bi-chat-square-text" aria-hidden="true" />
-                </div>
-                <div className="ms-3">
-                  <p className="h6 mb-0 text-muted">Responses</p>
-                  <div className="h3 mb-0 tabular-nums">
-                    {reportsBundle?.kpis.totalAnswered ?? 0}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div className="col-sm-6 col-xl-3">
-          <div className="card stats-card">
-            <div className="card-body">
-              <div className="d-flex align-items-center">
-                <div className="stats-icon bg-info bg-opacity-10 text-info flex-shrink-0">
-                  <i className="bi bi-people" aria-hidden="true" />
-                </div>
-                <div className="ms-3">
-                  <p className="h6 mb-0 text-muted">Participation</p>
-                  <div className="h3 mb-0 tabular-nums">
-                    {reportsBundle?.kpis.overallParticipationRate ?? 0}%
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div className="col-sm-6 col-xl-3">
-          <div className="card stats-card">
-            <div className="card-body">
-              <div className="d-flex align-items-center">
-                <div className="stats-icon bg-warning bg-opacity-10 text-warning flex-shrink-0">
-                  <i className="bi bi-star" aria-hidden="true" />
-                </div>
-                <div className="ms-3">
-                  <p className="h6 mb-0 text-muted">Mean Rating</p>
-                  <div className="h3 mb-0 tabular-nums">
-                    {reportsBundle?.kpis.overallMeanRating != null
-                      ? `${reportsBundle.kpis.overallMeanRating.toFixed(1)} / 5`
-                      : "–"}
-                  </div>
-                </div>
-              </div>
-            </div>
+        <div className="cs-metric-cell">
+          <div className="cs-metric-label">Mean Rating</div>
+          <div className="cs-metric-value">
+            {reportsBundle?.kpis.overallMeanRating != null
+              ? `${reportsBundle.kpis.overallMeanRating.toFixed(1)} / 5`
+              : "–"}
           </div>
         </div>
       </div>
