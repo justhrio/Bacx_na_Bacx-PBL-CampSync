@@ -547,15 +547,18 @@ export function InstitutionalMailingListView({
   onPreviewDispatch: (dispatch: EmailDispatchRecord) => void;
   onRetryDispatch: (dispatch: EmailDispatchRecord) => Promise<void>;
 }) {
+  const [activeTab, setActiveTab] = useState<"aliases" | "log">("aliases");
+  const [showAddModal, setShowAddModal] = useState(false);
+
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<RecipientRole>("student");
   const [department, setDepartment] = useState("All Departments");
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
-  const [formSuccess, setFormSuccess] = useState("");
+  const [bannerNotice, setBannerNotice] = useState("");
 
-  const [localSearch, setLocalSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<"all" | RecipientRole>("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
 
   const activeStudents = recipients.filter((r) => r.is_active && r.role === "student").length;
   const activeFaculty = recipients.filter((r) => r.is_active && r.role === "faculty").length;
@@ -564,21 +567,40 @@ export function InstitutionalMailingListView({
   ).length;
   const sentDispatchesCount = dispatches.filter((d) => d.status === "SENT").length;
 
-  const combinedQuery = (localSearch || globalSearch).trim().toLowerCase();
+  const query = globalSearch.trim().toLowerCase();
   const filteredRecipients = recipients.filter((r) => {
     if (roleFilter !== "all" && r.role !== roleFilter) return false;
-    if (!combinedQuery) return true;
+    if (statusFilter === "active" && !r.is_active) return false;
+    if (statusFilter === "inactive" && r.is_active) return false;
+    if (!query) return true;
     return (
-      r.email.toLowerCase().includes(combinedQuery) ||
-      r.department.toLowerCase().includes(combinedQuery) ||
-      formatRoleLabel(r.role).toLowerCase().includes(combinedQuery)
+      r.email.toLowerCase().includes(query) ||
+      r.department.toLowerCase().includes(query) ||
+      formatRoleLabel(r.role).toLowerCase().includes(query)
     );
   });
+
+  const filteredDispatches = dispatches.filter((d) => {
+    if (!query) return true;
+    const evTitle = (eventTitleMap[d.proposal_id] || "").toLowerCase();
+    return (
+      evTitle.includes(query) ||
+      (d.email_subject || "").toLowerCase().includes(query) ||
+      formatTargetGroupLabel(d.target_groups).toLowerCase().includes(query)
+    );
+  });
+
+  const openAddModal = () => {
+    setFormError("");
+    setEmail("");
+    setRole("student");
+    setDepartment("All Departments");
+    setShowAddModal(true);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError("");
-    setFormSuccess("");
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail) {
       setFormError("Distribution email address is required.");
@@ -595,9 +617,9 @@ export function InstitutionalMailingListView({
         role,
         department: department.trim() || "All Departments",
       });
-      setEmail("");
-      setDepartment("All Departments");
-      setFormSuccess("Mailing list alias added.");
+      setShowAddModal(false);
+      setActiveTab("aliases");
+      setBannerNotice(`Added ${normalizedEmail} to the institutional mailing list.`);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Could not add distribution list.");
     } finally {
@@ -607,129 +629,421 @@ export function InstitutionalMailingListView({
 
   return (
     <div className="d-flex flex-column gap-4">
-      {/* Transport Provider Status Row */}
-      {emailProvider && (
-        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-          <span
-            title={emailProvider.detail}
-            className={`badge px-3 py-2 ${
-              emailProvider.configured
-                ? "bg-success bg-opacity-10 text-success border border-success-subtle"
-                : "bg-warning bg-opacity-25 text-warning-emphasis border border-warning-subtle"
-            }`}
-          >
-            <i
-              className={`bi ${
-                emailProvider.configured ? "bi-shield-check" : "bi-flask"
-              } me-1`}
-              aria-hidden="true"
-            />
-            {emailProvider.configured
-              ? `Live Delivery Active (${emailProvider.provider.toUpperCase()})`
-              : "Sandbox Preview Relay (Ethereal)"}
-          </span>
-          <button
-            type="button"
-            onClick={() => void onRefresh()}
-            className="btn btn-sm btn-outline-secondary"
-          >
-            <i
-              className={`bi bi-arrow-clockwise me-1 ${loading ? "icon-spin" : ""}`}
-              aria-hidden="true"
-            />
-            Refresh Lists
-          </button>
+      {/* Compact 4-Cell Summary Strip (Clean, Zero Clutter) */}
+      <div className="cs-metric-strip" aria-label="Mailing list summary">
+        <div className="cs-metric-cell">
+          <div className="cs-metric-label">Student Lists</div>
+          <div className="cs-metric-value">{activeStudents}</div>
+          <div className="cs-metric-sub">Active aliases</div>
         </div>
-      )}
-
-      {/* Metis 4-Column KPI Row */}
-      <div className="row g-3 g-lg-4">
-        <div className="col-sm-6 col-xl-3">
-          <div className="card stats-card">
-            <div className="card-body">
-              <div className="d-flex align-items-center">
-                <div className="stats-icon bg-primary bg-opacity-10 text-primary flex-shrink-0">
-                  <i className="bi bi-mortarboard" aria-hidden="true" />
-                </div>
-                <div className="ms-3">
-                  <p className="h6 mb-0 text-muted">Student Lists</p>
-                  <div className="h3 mb-0 tabular-nums">{activeStudents}</div>
-                  <small className="text-muted">Active aliases</small>
-                </div>
-              </div>
-            </div>
-          </div>
+        <div className="cs-metric-cell">
+          <div className="cs-metric-label">Faculty Lists</div>
+          <div className="cs-metric-value">{activeFaculty}</div>
+          <div className="cs-metric-sub">Active aliases</div>
         </div>
-        <div className="col-sm-6 col-xl-3">
-          <div className="card stats-card">
-            <div className="card-body">
-              <div className="d-flex align-items-center">
-                <div className="stats-icon bg-info bg-opacity-10 text-info flex-shrink-0">
-                  <i className="bi bi-person-workspace" aria-hidden="true" />
-                </div>
-                <div className="ms-3">
-                  <p className="h6 mb-0 text-muted">Faculty Lists</p>
-                  <div className="h3 mb-0 tabular-nums">{activeFaculty}</div>
-                  <small className="text-muted">Active aliases</small>
-                </div>
-              </div>
-            </div>
-          </div>
+        <div className="cs-metric-cell">
+          <div className="cs-metric-label">Staff &amp; Campus</div>
+          <div className="cs-metric-value">{activeOther}</div>
+          <div className="cs-metric-sub">Active aliases</div>
         </div>
-        <div className="col-sm-6 col-xl-3">
-          <div className="card stats-card">
-            <div className="card-body">
-              <div className="d-flex align-items-center">
-                <div className="stats-icon bg-warning bg-opacity-10 text-warning flex-shrink-0">
-                  <i className="bi bi-building" aria-hidden="true" />
-                </div>
-                <div className="ms-3">
-                  <p className="h6 mb-0 text-muted">Staff &amp; Campus</p>
-                  <div className="h3 mb-0 tabular-nums">{activeOther}</div>
-                  <small className="text-muted">Active aliases</small>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div className="col-sm-6 col-xl-3">
-          <div className="card stats-card">
-            <div className="card-body">
-              <div className="d-flex align-items-center">
-                <div className="stats-icon bg-success bg-opacity-10 text-success flex-shrink-0">
-                  <i className="bi bi-send-check" aria-hidden="true" />
-                </div>
-                <div className="ms-3">
-                  <p className="h6 mb-0 text-muted">Dispatched</p>
-                  <div className="h3 mb-0 tabular-nums">{sentDispatchesCount}</div>
-                  <small className="text-muted">BCC announcements</small>
-                </div>
-              </div>
-            </div>
-          </div>
+        <div className="cs-metric-cell">
+          <div className="cs-metric-label">Dispatched</div>
+          <div className="cs-metric-value text-success">{sentDispatchesCount}</div>
+          <div className="cs-metric-sub">BCC announcements sent</div>
         </div>
       </div>
 
-      {/* Add Alias Card (col-lg-4) + Directory Table Card (col-lg-8) */}
-      <div className="row g-4">
-        <div className="col-lg-4">
-          <div className="card h-100">
-            <div className="card-header">
-              <h2 className="h5 card-title mb-0">
-                <i className="bi bi-plus-circle me-2 text-primary" aria-hidden="true" />
-                Add Mailing List Alias
-              </h2>
+      {bannerNotice && (
+        <div className="alert alert-success py-2 px-3 small d-flex align-items-center justify-content-between mb-0">
+          <span>{bannerNotice}</span>
+          <button
+            type="button"
+            className="btn-close btn-sm"
+            onClick={() => setBannerNotice("")}
+            aria-label="Dismiss"
+          />
+        </div>
+      )}
+
+      {/* Single Clean Full-Width Workspace Card (Resend / Postmark Pattern) */}
+      <div className="card">
+        {/* Top Tab & Action Bar */}
+        <div className="card-header d-flex flex-wrap align-items-center justify-content-between gap-3">
+          <ul className="nav nav-pills nav-fill flex-grow-0 gap-1" role="tablist">
+            <li className="nav-item" role="presentation">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "aliases"}
+                onClick={() => setActiveTab("aliases")}
+                className={`nav-link py-1 px-3 small fw-medium ${
+                  activeTab === "aliases" ? "active" : "text-secondary"
+                }`}
+              >
+                Distribution Lists
+                <span
+                  className={`badge rounded-pill ms-2 tabular-nums ${
+                    activeTab === "aliases" ? "bg-white text-primary" : "bg-label-secondary"
+                  }`}
+                >
+                  {recipients.length}
+                </span>
+              </button>
+            </li>
+            <li className="nav-item" role="presentation">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "log"}
+                onClick={() => setActiveTab("log")}
+                className={`nav-link py-1 px-3 small fw-medium ${
+                  activeTab === "log" ? "active" : "text-secondary"
+                }`}
+              >
+                Dispatch Log
+                <span
+                  className={`badge rounded-pill ms-2 tabular-nums ${
+                    activeTab === "log" ? "bg-white text-primary" : "bg-label-secondary"
+                  }`}
+                >
+                  {dispatches.length}
+                </span>
+              </button>
+            </li>
+          </ul>
+
+          <div className="d-flex flex-wrap align-items-center gap-2">
+            {emailProvider && (
+              <span
+                title={emailProvider.detail}
+                className="d-inline-flex align-items-center gap-2 small text-muted px-2 py-1 rounded bg-light border"
+              >
+                <span
+                  className={`cs-status-dot ${
+                    emailProvider.configured ? "bg-success" : "bg-warning"
+                  }`}
+                />
+                <span>
+                  {emailProvider.configured
+                    ? `Live ${emailProvider.provider.toUpperCase()}`
+                    : "Sandbox Relay"}
+                </span>
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void onRefresh()}
+              className="btn btn-sm btn-outline-secondary"
+              aria-label="Refresh mailing lists"
+              title="Refresh"
+            >
+              <i
+                className={`bx bx-refresh fs-6 ${loading ? "icon-spin" : ""}`}
+                aria-hidden="true"
+              />
+            </button>
+
+            <button
+              type="button"
+              onClick={openAddModal}
+              className="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+            >
+              <i className="bx bx-plus fs-6" aria-hidden="true" />
+              <span>Add Alias</span>
+            </button>
+          </div>
+        </div>
+
+        {/* TAB A: DISTRIBUTION LISTS (Full-Width Clean Table) */}
+        {activeTab === "aliases" && (
+          <>
+            {/* Minimal Filter Bar */}
+            <div className="px-4 py-3 border-bottom bg-light d-flex flex-wrap align-items-center justify-content-between gap-2">
+              <div className="d-flex flex-wrap align-items-center gap-2">
+                <select
+                  aria-label="Filter by audience role"
+                  value={roleFilter}
+                  onChange={(e) => setRoleFilter(e.target.value as "all" | RecipientRole)}
+                  className="form-select form-select-sm"
+                  style={{ width: "auto", minWidth: 150 }}
+                >
+                  <option value="all">All Audiences</option>
+                  <option value="student">Students</option>
+                  <option value="faculty">Faculty</option>
+                  <option value="staff">Staff</option>
+                  <option value="all_campus">All Campus</option>
+                </select>
+
+                <select
+                  aria-label="Filter by status"
+                  value={statusFilter}
+                  onChange={(e) =>
+                    setStatusFilter(e.target.value as "all" | "active" | "inactive")
+                  }
+                  className="form-select form-select-sm"
+                  style={{ width: "auto", minWidth: 130 }}
+                >
+                  <option value="all">All Statuses</option>
+                  <option value="active">Active Only</option>
+                  <option value="inactive">Paused Only</option>
+                </select>
+              </div>
+
+              <span className="small text-muted tabular-nums">
+                Showing {filteredRecipients.length} of {recipients.length} aliases
+              </span>
             </div>
-            <div className="card-body">
-              <form onSubmit={handleSubmit} noValidate className="d-flex flex-column gap-3">
+
+            <div className="card-body p-0">
+              {filteredRecipients.length === 0 ? (
+                <div className="py-5 px-3 text-center">
+                  <div className="fw-semibold text-heading mb-1">
+                    {recipients.length === 0
+                      ? "No mailing list aliases configured"
+                      : "No aliases match your current filters"}
+                  </div>
+                  <p className="small text-muted mb-3">
+                    {recipients.length === 0
+                      ? "Add institutional group emails (such as allstudents@apc.edu.ph) to receive approved event notices via BCC."
+                      : "Clear the search bar or audience filter to view all aliases."}
+                  </p>
+                  {recipients.length === 0 && (
+                    <button type="button" onClick={openAddModal} className="btn btn-sm btn-primary">
+                      Add First Alias
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="table-responsive">
+                  <table className="table table-hover align-middle mb-0">
+                    <thead>
+                      <tr>
+                        <th className="ps-4">Distribution Email</th>
+                        <th>Audience</th>
+                        <th>Department</th>
+                        <th>Status</th>
+                        <th className="text-end pe-4">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredRecipients.map((rec) => (
+                        <tr key={rec.id}>
+                          <td className="ps-4 font-monospace small fw-medium text-heading">
+                            {rec.email}
+                          </td>
+                          <td>
+                            <span className="badge bg-label-primary">
+                              {formatRoleLabel(rec.role)}
+                            </span>
+                          </td>
+                          <td className="small text-muted">{rec.department}</td>
+                          <td>
+                            <span
+                              className={`badge d-inline-flex align-items-center gap-1 ${
+                                rec.is_active ? "bg-label-success" : "bg-label-secondary"
+                              }`}
+                            >
+                              <span
+                                className={`cs-status-dot ${
+                                  rec.is_active ? "bg-success" : "bg-secondary"
+                                }`}
+                              />
+                              {rec.is_active ? "Active" : "Paused"}
+                            </span>
+                          </td>
+                          <td className="text-end pe-4">
+                            <div className="d-inline-flex align-items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => void onToggleRecipient(rec)}
+                                className="btn btn-sm btn-outline-secondary py-0 px-2"
+                                style={{ fontSize: "0.78rem", height: 28 }}
+                              >
+                                {rec.is_active ? "Pause" : "Enable"}
+                              </button>
+                              <button
+                                type="button"
+                                title="Remove alias"
+                                aria-label={`Remove ${rec.email}`}
+                                onClick={() => void onDeleteRecipient(rec.id)}
+                                className="btn btn-sm btn-outline-danger py-0 px-2"
+                                style={{ height: 28 }}
+                              >
+                                <i className="bx bx-trash" aria-hidden="true" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
+        {/* TAB B: EMAIL DISPATCH LOG (Full-Width Clean Delivery History) */}
+        {activeTab === "log" && (
+          <div className="card-body p-0">
+            {filteredDispatches.length === 0 ? (
+              <div className="py-5 px-3 text-center text-muted small">
+                <div className="fw-semibold text-heading mb-1">No email dispatches recorded yet</div>
+                <p className="mb-0">
+                  Announcements are dispatched automatically when an approved event&apos;s
+                  post-event survey is published.
+                </p>
+              </div>
+            ) : (
+              <div className="table-responsive">
+                <table className="table table-hover align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th className="ps-4">Event &amp; Subject</th>
+                      <th>Audience</th>
+                      <th>Status</th>
+                      <th>Timestamp</th>
+                      <th className="text-end pe-4">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredDispatches.map((d) => {
+                      const isSandbox =
+                        d.delivery_provider === "sandbox" || Boolean(d.preview_url);
+                      return (
+                        <tr key={d.id}>
+                          <td className="ps-4">
+                            <div className="fw-semibold small text-heading">
+                              {eventTitleMap[d.proposal_id] || `Event #${d.proposal_id}`}
+                            </div>
+                            <div
+                              className="text-muted text-truncate"
+                              style={{ maxWidth: 340, fontSize: "0.78rem" }}
+                            >
+                              {d.email_subject || d.error_message || "Preparing email digest..."}
+                            </div>
+                          </td>
+                          <td className="small">
+                            <div className="text-heading">
+                              {formatTargetGroupLabel(d.target_groups)}
+                            </div>
+                            <div className="text-muted tabular-nums" style={{ fontSize: "0.75rem" }}>
+                              {d.recipient_count} list{d.recipient_count === 1 ? "" : "s"} &middot;
+                              BCC
+                            </div>
+                          </td>
+                          <td>
+                            <span
+                              className={`badge d-inline-flex align-items-center gap-1 ${
+                                d.status === "SENT"
+                                  ? isSandbox
+                                    ? "bg-label-warning"
+                                    : "bg-label-success"
+                                  : d.status === "FAILED"
+                                  ? "bg-label-danger"
+                                  : "bg-label-primary"
+                              }`}
+                            >
+                              <span
+                                className={`cs-status-dot ${
+                                  d.status === "SENT"
+                                    ? isSandbox
+                                      ? "bg-warning"
+                                      : "bg-success"
+                                    : d.status === "FAILED"
+                                    ? "bg-danger"
+                                    : "bg-primary"
+                                }`}
+                              />
+                              {d.status === "SENT" && isSandbox ? "Sandbox" : d.status}
+                            </span>
+                          </td>
+                          <td className="small text-muted text-nowrap tabular-nums">
+                            {new Date(d.sent_at || d.updated_at || d.created_at).toLocaleString()}
+                          </td>
+                          <td className="text-end pe-4">
+                            <div className="d-inline-flex align-items-center gap-2">
+                              {d.preview_url && (
+                                <a
+                                  href={d.preview_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="btn btn-sm btn-outline-secondary py-0 px-2"
+                                  style={{ fontSize: "0.78rem", height: 28, lineHeight: "26px" }}
+                                >
+                                  Inbox
+                                </a>
+                              )}
+                              {d.email_html_preview && (
+                                <button
+                                  type="button"
+                                  onClick={() => onPreviewDispatch(d)}
+                                  className="btn btn-sm btn-outline-primary py-0 px-2"
+                                  style={{ fontSize: "0.78rem", height: 28 }}
+                                >
+                                  Preview
+                                </button>
+                              )}
+                              {d.status === "FAILED" && (
+                                <button
+                                  type="button"
+                                  disabled={retryingProposalId === d.proposal_id}
+                                  onClick={() => void onRetryDispatch(d)}
+                                  className="btn btn-sm btn-danger py-0 px-2"
+                                  style={{ fontSize: "0.78rem", height: 28 }}
+                                >
+                                  {retryingProposalId === d.proposal_id ? "Retrying..." : "Retry"}
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Focused Add Alias Modal (keeps the main table clean and full-width) */}
+      {showAddModal && (
+        <div
+          className="metis-react-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Add Mailing List Alias"
+          onClick={() => !saving && setShowAddModal(false)}
+        >
+          <div
+            className="modal-dialog modal-dialog-centered"
+            style={{ maxWidth: 460 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <form onSubmit={handleSubmit} noValidate className="modal-content">
+              <div className="modal-header">
+                <h3 className="h6 modal-title fw-semibold mb-0">Add Mailing List Alias</h3>
+                <button
+                  type="button"
+                  className="btn-close"
+                  disabled={saving}
+                  onClick={() => setShowAddModal(false)}
+                  aria-label="Close"
+                />
+              </div>
+              <div className="modal-body d-flex flex-column gap-3">
                 <div>
                   <label htmlFor="mailing-email" className="form-label">
-                    Email Address <span className="text-danger">*</span>
+                    Distribution Email <span className="text-danger">*</span>
                   </label>
                   <input
                     id="mailing-email"
                     type="email"
                     required
+                    autoFocus
                     value={email}
                     onChange={(e) => {
                       setEmail(e.target.value);
@@ -742,7 +1056,7 @@ export function InstitutionalMailingListView({
 
                 <div>
                   <label htmlFor="mailing-role" className="form-label">
-                    Role / Audience <span className="text-danger">*</span>
+                    Audience Role <span className="text-danger">*</span>
                   </label>
                   <select
                     id="mailing-role"
@@ -781,233 +1095,24 @@ export function InstitutionalMailingListView({
                     {formError}
                   </div>
                 )}
-                {formSuccess && (
-                  <div className="alert alert-success py-2 px-3 small mb-0">{formSuccess}</div>
-                )}
-
-                <button type="submit" disabled={saving} className="btn btn-primary w-100 mt-1">
-                  {saving ? (
-                    <span className="spinner-border spinner-border-sm me-2" />
-                  ) : (
-                    <i className="bi bi-envelope-plus me-2" aria-hidden="true" />
-                  )}
-                  Add Distribution List
+              </div>
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => setShowAddModal(false)}
+                  className="btn btn-outline-secondary btn-sm"
+                >
+                  Cancel
                 </button>
-              </form>
-            </div>
+                <button type="submit" disabled={saving} className="btn btn-primary btn-sm">
+                  {saving ? "Saving..." : "Add Alias"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
-
-        <div className="col-lg-8">
-          <div className="card h-100">
-            <div className="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
-              <div className="btn-group btn-group-sm flex-wrap" role="group" aria-label="Filter role">
-                {(["all", "student", "faculty", "staff", "all_campus"] as const).map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    onClick={() => setRoleFilter(r)}
-                    className={`btn ${
-                      roleFilter === r ? "btn-primary" : "btn-outline-secondary"
-                    }`}
-                  >
-                    {r === "all" ? `All (${recipients.length})` : formatRoleLabel(r)}
-                  </button>
-                ))}
-              </div>
-
-              <div className="position-relative" style={{ minWidth: 200 }}>
-                <input
-                  type="search"
-                  value={localSearch}
-                  onChange={(e) => setLocalSearch(e.target.value)}
-                  placeholder="Filter email or dept..."
-                  className="form-control form-control-sm pe-4"
-                />
-                <i className="bi bi-search position-absolute top-50 end-0 translate-middle-y me-2 text-muted small" />
-              </div>
-            </div>
-
-            <div className="card-body p-0">
-              {filteredRecipients.length === 0 ? (
-                <div className="p-5 text-center text-muted">
-                  <i className="bi bi-people fs-2 d-block mb-2 opacity-50" />
-                  <div className="fw-medium text-body">No matching mailing list aliases</div>
-                  <div className="small">Add an institutional group alias using the form.</div>
-                </div>
-              ) : (
-                <div className="table-responsive">
-                  <table className="table table-hover align-middle mb-0">
-                    <thead className="table-light">
-                      <tr>
-                        <th>Email</th>
-                        <th>Role</th>
-                        <th>Department</th>
-                        <th>Status</th>
-                        <th className="text-end">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredRecipients.map((rec) => (
-                        <tr key={rec.id}>
-                          <td className="font-monospace small fw-medium">{rec.email}</td>
-                          <td>
-                            <span className="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">
-                              {formatRoleLabel(rec.role)}
-                            </span>
-                          </td>
-                          <td className="small text-muted">{rec.department}</td>
-                          <td>
-                            <button
-                              type="button"
-                              onClick={() => void onToggleRecipient(rec)}
-                              className={`btn btn-sm ${
-                                rec.is_active ? "btn-outline-success" : "btn-outline-secondary"
-                              }`}
-                            >
-                              {rec.is_active ? "Active" : "Inactive"}
-                            </button>
-                          </td>
-                          <td className="text-end">
-                            <button
-                              type="button"
-                              title="Remove alias"
-                              aria-label={`Remove ${rec.email}`}
-                              onClick={() => void onDeleteRecipient(rec.id)}
-                              className="btn btn-sm btn-outline-danger"
-                            >
-                              <i className="bi bi-trash" aria-hidden="true" />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Institutional Email Dispatch Log */}
-      <div className="card">
-        <div className="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
-          <h2 className="h5 card-title mb-0">
-            <i className="bi bi-send me-2 text-primary" aria-hidden="true" />
-            Institutional Email Dispatch Log ({dispatches.length})
-          </h2>
-          <span className="small text-muted">
-            Populated automatically when approved event surveys are published
-          </span>
-        </div>
-
-        <div className="card-body p-0">
-          {dispatches.length === 0 ? (
-            <div className="p-5 text-center text-muted small">
-              No email dispatches recorded yet. Approve a proposal and publish its post-event survey
-              to dispatch an announcement.
-            </div>
-          ) : (
-            <div className="table-responsive">
-              <table className="table table-hover align-middle mb-0">
-                <thead className="table-light">
-                  <tr>
-                    <th>Event / Subject</th>
-                    <th>Target Groups</th>
-                    <th>Status</th>
-                    <th>Timestamp</th>
-                    <th className="text-end">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {dispatches.map((d) => {
-                    const isSandbox =
-                      d.delivery_provider === "sandbox" || Boolean(d.preview_url);
-                    return (
-                      <tr key={d.id}>
-                        <td>
-                          <div className="fw-medium small">
-                            {eventTitleMap[d.proposal_id] || `Event #${d.proposal_id}`}
-                          </div>
-                          <div
-                            className="text-muted text-truncate"
-                            style={{ maxWidth: 320, fontSize: "0.75rem" }}
-                          >
-                            {d.email_subject || d.error_message || "Preparing email digest..."}
-                          </div>
-                        </td>
-                        <td className="small">
-                          <div>{formatTargetGroupLabel(d.target_groups)}</div>
-                          <div className="text-muted font-monospace" style={{ fontSize: "0.75rem" }}>
-                            {d.recipient_count} list{d.recipient_count === 1 ? "" : "s"}
-                          </div>
-                        </td>
-                        <td>
-                          <span
-                            className={`badge ${
-                              d.status === "SENT"
-                                ? isSandbox
-                                  ? "bg-warning text-dark"
-                                  : "bg-success"
-                                : d.status === "FAILED"
-                                ? "bg-danger"
-                                : "bg-primary"
-                            }`}
-                          >
-                            {d.status === "SENT" && isSandbox ? "Sandbox Preview" : d.status}
-                          </span>
-                        </td>
-                        <td className="small text-muted text-nowrap">
-                          {new Date(d.sent_at || d.updated_at || d.created_at).toLocaleString()}
-                        </td>
-                        <td className="text-end">
-                          <div className="d-inline-flex align-items-center gap-1">
-                            {d.preview_url && (
-                              <a
-                                href={d.preview_url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="btn btn-sm btn-outline-secondary"
-                              >
-                                Ethereal <i className="bi bi-box-arrow-up-right ms-1" />
-                              </a>
-                            )}
-                            {d.email_html_preview && (
-                              <button
-                                type="button"
-                                onClick={() => onPreviewDispatch(d)}
-                                className="btn btn-sm btn-outline-primary"
-                              >
-                                <i className="bi bi-eye me-1" /> Preview
-                              </button>
-                            )}
-                            {d.status === "FAILED" && (
-                              <button
-                                type="button"
-                                disabled={retryingProposalId === d.proposal_id}
-                                onClick={() => void onRetryDispatch(d)}
-                                className="btn btn-sm btn-danger"
-                              >
-                                {retryingProposalId === d.proposal_id ? (
-                                  <span className="spinner-border spinner-border-sm me-1" />
-                                ) : (
-                                  <i className="bi bi-arrow-clockwise me-1" />
-                                )}
-                                Retry
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </div>
+      )}
     </div>
   );
 }

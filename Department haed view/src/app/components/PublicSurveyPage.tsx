@@ -102,7 +102,7 @@ export function PublicSurveyPage({ surveyToken }: { surveyToken: string }) {
         >
           <div className="d-flex align-items-center gap-2 min-w-0">
             <img
-              src="/assets/img/apc-seal.webp"
+              src="/assets/img/campussync-mark.svg"
               alt=""
               width={28}
               height={28}

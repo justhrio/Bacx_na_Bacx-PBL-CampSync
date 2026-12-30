@@ -27,29 +27,41 @@ export interface MetisLoginProps {
 
 interface PortalLoginMeta {
   badge: string;
+  title: string;
   subtitle: string;
   placeholderEmail: string;
   defaultRememberKey: string;
+  artCaption: string;
+  artSubcaption: string;
 }
 
 const PORTAL_META: Record<MetisPortalRole, PortalLoginMeta> = {
   admin: {
-    badge: "Admin Coordinator Portal",
-    subtitle: "Sign in with your school-issued coordinator account.",
+    badge: "Admin Coordinator",
+    title: "Welcome to CampusSync — Admin Coordinator",
+    subtitle: "Sign in with your school-issued coordinator email to manage event clearances.",
     placeholderEmail: "coordinator@apc.edu.ph",
     defaultRememberKey: "campussync_admin_remembered_email",
+    artCaption: "Event Clearance & Governance",
+    artSubcaption: "Review proposals, publish surveys, and dispatch campus announcements.",
   },
   department_head: {
-    badge: "Department Head Portal",
-    subtitle: "Sign in with your school-issued Department Head account.",
+    badge: "Department Heads",
+    title: "Welcome to CampusSync — Department Heads",
+    subtitle: "Sign in with your school-issued Department Head account to review proposals.",
     placeholderEmail: "depthead@apc.edu.ph",
     defaultRememberKey: "campussync_depthead_remembered_email",
+    artCaption: "Department Review Workspace",
+    artSubcaption: "Inspect submitted event packets, manage evaluations, and view turnout reports.",
   },
   facilitator: {
-    badge: "Activity Facilitator Portal",
-    subtitle: "Sign in with your student organization account.",
+    badge: "Activity Facilitator",
+    title: "Welcome to CampusSync — Activity Facilitator",
+    subtitle: "Sign in with your student organization account to submit and track event proposals.",
     placeholderEmail: "facilitator@apc.edu.ph",
     defaultRememberKey: "campussync_facilitator_remembered_email",
+    artCaption: "Student Organization Proposals",
+    artSubcaption: "Attach clearance forms, monitor review status, and check school announcements.",
   },
 };
 
@@ -166,156 +178,165 @@ export function MetisLogin({
   };
 
   return (
-    <div className="authentication-wrapper">
-      <div className="authentication-inner">
-        <div className="card px-sm-3 px-1 py-2">
-          <div className="card-body">
-            {/* Official Asia Pacific College Seal + CampusSync Wordmark */}
-            <div className="d-flex flex-column align-items-center text-center mb-4">
-              <div className="d-flex align-items-center gap-2 mb-2">
-                <img
-                  src="/assets/img/apc-seal.webp"
-                  alt="Asia Pacific College"
-                  width={38}
-                  height={38}
-                  style={{ objectFit: "contain" }}
-                />
-                <span className="fs-4 fw-bold text-heading" style={{ letterSpacing: "-0.02em" }}>
-                  CampusSync
-                </span>
-              </div>
-              <span className="badge bg-label-primary">{meta.badge}</span>
+    <div className="auth-split-wrapper">
+      {/* Left Side: Sign-In Form */}
+      <main className="auth-split-form-col">
+        <div className="auth-split-topbar">
+          <div className="d-inline-flex align-items-center gap-2">
+            <span className="cs-brand-mark" aria-hidden="true">
+              C
+            </span>
+            <span className="fs-5 fw-bold text-heading" style={{ letterSpacing: "-0.02em" }}>
+              CampusSync
+            </span>
+          </div>
+          <span className="badge bg-label-primary">{meta.badge}</span>
+        </div>
+
+        <div className="auth-split-form-inner">
+          <h1 className="h4 fw-bold text-heading mb-2">{meta.title}</h1>
+          <p className="text-muted small mb-4">{meta.subtitle}</p>
+
+          {activeError && (
+            <div
+              className="alert alert-danger py-2 px-3 small d-flex align-items-start gap-2 mb-3"
+              role="alert"
+              aria-live="polite"
+            >
+              <i className="bx bx-error-circle fs-5 flex-shrink-0" aria-hidden="true" />
+              <span>{activeError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} noValidate>
+            <div className="mb-3">
+              <label className="form-label" htmlFor="login-email">
+                Email
+              </label>
+              <input
+                type="email"
+                id="login-email"
+                name="email"
+                autoComplete="username"
+                inputMode="email"
+                required
+                disabled={isBusy}
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  clearErrors();
+                }}
+                placeholder={meta.placeholderEmail}
+                aria-invalid={Boolean(fieldErrors.email)}
+                aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
+                className={`form-control${fieldErrors.email ? " is-invalid" : ""}`}
+              />
+              {fieldErrors.email && (
+                <div id="login-email-error" className="invalid-feedback d-block">
+                  {fieldErrors.email}
+                </div>
+              )}
             </div>
 
-            <h1 className="h5 mb-1 text-heading">Sign in</h1>
-            <p className="text-muted small mb-4">{meta.subtitle}</p>
-
-            {activeError && (
-              <div
-                className="alert alert-danger py-2 px-3 small d-flex align-items-start gap-2 mb-3"
-                role="alert"
-                aria-live="polite"
-              >
-                <i className="bx bx-error-circle fs-5 flex-shrink-0" aria-hidden="true" />
-                <span>{activeError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} noValidate>
-              <div className="mb-3">
-                <label className="form-label" htmlFor="login-email">
-                  Email
-                </label>
+            <div className="mb-3">
+              <label className="form-label" htmlFor="login-password">
+                Password
+              </label>
+              <div className="input-group">
                 <input
-                  type="email"
-                  id="login-email"
-                  name="email"
-                  autoComplete="username"
-                  inputMode="email"
+                  type={showPassword ? "text" : "password"}
+                  id="login-password"
+                  name="password"
+                  autoComplete="current-password"
                   required
                   disabled={isBusy}
-                  value={email}
+                  value={password}
                   onChange={(e) => {
-                    setEmail(e.target.value);
+                    setPassword(e.target.value);
                     clearErrors();
                   }}
-                  placeholder={meta.placeholderEmail}
-                  aria-invalid={Boolean(fieldErrors.email)}
-                  aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
-                  className={`form-control${fieldErrors.email ? " is-invalid" : ""}`}
+                  placeholder="&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;"
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={
+                    fieldErrors.password ? "login-password-error" : undefined
+                  }
+                  className={`form-control${fieldErrors.password ? " is-invalid" : ""}`}
                 />
-                {fieldErrors.email && (
-                  <div id="login-email-error" className="invalid-feedback d-block">
-                    {fieldErrors.email}
-                  </div>
-                )}
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label" htmlFor="login-password">
-                  Password
-                </label>
-                <div className="input-group">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    id="login-password"
-                    name="password"
-                    autoComplete="current-password"
-                    required
-                    disabled={isBusy}
-                    value={password}
-                    onChange={(e) => {
-                      setPassword(e.target.value);
-                      clearErrors();
-                    }}
-                    placeholder="&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;"
-                    aria-invalid={Boolean(fieldErrors.password)}
-                    aria-describedby={
-                      fieldErrors.password ? "login-password-error" : undefined
-                    }
-                    className={`form-control${fieldErrors.password ? " is-invalid" : ""}`}
-                  />
-                  <button
-                    type="button"
-                    className="input-group-text bg-white text-secondary"
-                    disabled={isBusy}
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    aria-pressed={showPassword}
-                    style={{ cursor: "pointer" }}
-                  >
-                    <i
-                      className={`bx ${showPassword ? "bx-show" : "bx-hide"} fs-5`}
-                      aria-hidden="true"
-                    />
-                  </button>
-                </div>
-                {fieldErrors.password && (
-                  <div id="login-password-error" className="invalid-feedback d-block">
-                    {fieldErrors.password}
-                  </div>
-                )}
-              </div>
-
-              <div className="mb-4">
-                <div className="form-check">
-                  <input
-                    className="form-check-input"
-                    type="checkbox"
-                    id="login-remember"
-                    name="rememberMe"
-                    checked={rememberMe}
-                    disabled={isBusy}
-                    onChange={(e) => setRememberMe(e.target.checked)}
-                  />
-                  <label className="form-check-label small" htmlFor="login-remember">
-                    Remember Me
-                  </label>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                className="btn btn-primary w-100 d-inline-flex align-items-center justify-content-center"
-                disabled={isBusy}
-              >
-                {isBusy && (
-                  <span
-                    className="spinner-border spinner-border-sm me-2"
-                    role="status"
+                <button
+                  type="button"
+                  className="input-group-text bg-white text-secondary"
+                  disabled={isBusy}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  style={{ cursor: "pointer" }}
+                >
+                  <i
+                    className={`bx ${showPassword ? "bx-show" : "bx-hide"} fs-5`}
                     aria-hidden="true"
                   />
-                )}
-                <span>{isBusy ? "Signing in..." : "Sign in"}</span>
-              </button>
-            </form>
+                </button>
+              </div>
+              {fieldErrors.password && (
+                <div id="login-password-error" className="invalid-feedback d-block">
+                  {fieldErrors.password}
+                </div>
+              )}
+            </div>
 
-            <p className="text-center text-muted small mt-4 mb-0">
-              Asia Pacific College &middot; School-issued accounts only.
-            </p>
+            <div className="mb-4">
+              <div className="form-check">
+                <input
+                  className="form-check-input"
+                  type="checkbox"
+                  id="login-remember"
+                  name="rememberMe"
+                  checked={rememberMe}
+                  disabled={isBusy}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                />
+                <label className="form-check-label small" htmlFor="login-remember">
+                  Remember Me
+                </label>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="btn btn-primary w-100 d-inline-flex align-items-center justify-content-center"
+              disabled={isBusy}
+            >
+              {isBusy && (
+                <span
+                  className="spinner-border spinner-border-sm me-2"
+                  role="status"
+                  aria-hidden="true"
+                />
+              )}
+              <span>{isBusy ? "Signing in..." : "Sign in"}</span>
+            </button>
+          </form>
+        </div>
+
+        <p className="text-muted small text-center mb-0">
+          School-issued institutional accounts only.
+        </p>
+      </main>
+
+      {/* Right Side: Clean Art Showcase */}
+      <aside className="auth-split-art-col" aria-label="Workspace illustration">
+        <div className="auth-art-stage">
+          <img
+            src="/assets/img/illustrations/man-with-laptop.png"
+            alt="CampusSync workspace illustration"
+            className="auth-art-img"
+          />
+          <div className="auth-art-caption">
+            <h2 className="h5 fw-semibold text-heading mb-1">{meta.artCaption}</h2>
+            <p className="small text-muted mb-0">{meta.artSubcaption}</p>
           </div>
         </div>
-      </div>
+      </aside>
     </div>
   );
 }

@@ -47,7 +47,6 @@ const BADGE_CLASSES: Record<NonNullable<MetisNavItem["badgeVariant"]>, string> =
   success: "bg-label-success",
 };
 
-// Map portal nav icons to Sneat's native Boxicons for unified weight and style
 const BI_TO_BX_MAP: Record<string, string> = {
   "bi-speedometer2": "bx bx-home-circle",
   "bi-file-earmark-plus": "bx bx-file-blank",
@@ -64,13 +63,6 @@ function resolveMenuIconClass(icon: string): string {
   if (icon.startsWith("bx ")) return icon;
   if (icon.startsWith("bx-")) return `bx ${icon}`;
   return BI_TO_BX_MAP[icon] || `bi ${icon}`;
-}
-
-function resolvePortalAvatar(portalBadge: string): string {
-  const b = portalBadge.toLowerCase();
-  if (b.includes("admin") || b.includes("coordinator")) return "/assets/img/avatars/1.png";
-  if (b.includes("department") || b.includes("head")) return "/assets/img/avatars/5.png";
-  return "/assets/img/avatars/6.png";
 }
 
 export function MetisShell({
@@ -138,7 +130,6 @@ export function MetisShell({
   };
 
   const homeId = navItems[0]?.id;
-  const avatarSrc = resolvePortalAvatar(portalBadge);
 
   return (
     <div
@@ -151,7 +142,7 @@ export function MetisShell({
       </a>
 
       <div className="layout-container">
-        {/* Full-Height Sneat Vertical Sidebar */}
+        {/* Full-Height Vertical Sidebar */}
         <aside
           id="layout-menu"
           className={`layout-menu menu-vertical${mobileMenuOpen ? " show" : ""}`}
@@ -164,18 +155,12 @@ export function MetisShell({
               onClick={() => homeId && handleSelectNavItem(homeId)}
               aria-label={`CampusSync ${portalLabel}`}
             >
-              <img
-                src="/assets/img/apc-seal.webp"
-                alt="Asia Pacific College"
-                width={32}
-                height={32}
-                className="flex-shrink-0"
-                style={{ objectFit: "contain" }}
-              />
+              <span className="cs-brand-mark" aria-hidden="true">
+                C
+              </span>
               <span className="app-brand-text">CampusSync</span>
             </button>
 
-            {/* Mobile drawer close button */}
             <button
               type="button"
               className="btn btn-sm btn-link text-secondary p-1 d-xl-none"
@@ -186,7 +171,6 @@ export function MetisShell({
             </button>
           </div>
 
-          {/* Desktop sidebar collapse toggle (Sneat signature circle on right edge) */}
           <button
             type="button"
             className="layout-menu-toggle-btn d-none d-xl-flex"
@@ -259,13 +243,8 @@ export function MetisShell({
 
         {/* Right Layout Page */}
         <div className="layout-page">
-          {/* Sneat Detached Floating Top Navbar */}
-          <nav
-            id="layout-navbar"
-            className="layout-navbar"
-            aria-label="Top navigation"
-          >
-            {/* Mobile hamburger button */}
+          {/* Detached Floating Top Navbar */}
+          <nav id="layout-navbar" className="layout-navbar" aria-label="Top navigation">
             <button
               type="button"
               className="btn btn-sm btn-link text-secondary p-1 d-xl-none"
@@ -275,7 +254,6 @@ export function MetisShell({
               <i className="bx bx-menu fs-3" aria-hidden="true" />
             </button>
 
-            {/* Left slot: Live search when wired, otherwise subtle breadcrumb/portal label */}
             {onSearchChange ? (
               <div className="layout-navbar-search">
                 <i className="bx bx-search fs-5 text-muted" aria-hidden="true" />
@@ -290,18 +268,14 @@ export function MetisShell({
               </div>
             ) : (
               <div className="d-flex align-items-center gap-2 text-muted small min-w-0">
-                <img
-                  src="/assets/img/apc-seal.webp"
-                  alt=""
-                  width={22}
-                  height={22}
-                  className="d-xl-none flex-shrink-0"
-                />
+                <span className="cs-brand-mark cs-brand-mark-sm d-xl-none" aria-hidden="true">
+                  C
+                </span>
                 <span className="fw-semibold text-heading text-truncate">{portalLabel}</span>
               </div>
             )}
 
-            {/* Right slot: Portal badge, optional header actions, and Sneat Avatar Dropdown */}
+            {/* Right slot: Portal badge + clean text-only account menu (zero human profile icons) */}
             <div className="d-flex align-items-center gap-2 ms-auto flex-shrink-0">
               <span className="badge bg-label-primary d-none d-md-inline-flex align-items-center py-2 px-2">
                 {portalBadge}
@@ -312,48 +286,44 @@ export function MetisShell({
               <div className="dropdown" ref={userMenuRef}>
                 <button
                   type="button"
-                  className="btn p-0 border-0 bg-transparent d-flex align-items-center gap-2"
+                  className="btn btn-sm btn-light border d-flex align-items-center gap-2 px-2 px-sm-3 py-1"
                   onClick={() => setUserMenuOpen((prev) => !prev)}
                   aria-expanded={userMenuOpen}
                   aria-haspopup="menu"
                   aria-label="Account menu"
                 >
-                  <div className="sneat-avatar avatar-online">
-                    <img src={avatarSrc} alt={userName} />
-                  </div>
+                  <span
+                    className="small fw-medium text-heading text-truncate"
+                    style={{ maxWidth: 160 }}
+                  >
+                    {userName}
+                  </span>
+                  <i className="bx bx-chevron-down text-muted" aria-hidden="true" />
                 </button>
 
                 {userMenuOpen && (
                   <ul
                     className="dropdown-menu dropdown-menu-end show"
                     role="menu"
-                    style={{ right: 0, left: "auto", minWidth: "15rem" }}
+                    style={{ right: 0, left: "auto", minWidth: "14.5rem" }}
                   >
                     <li className="px-3 py-2">
-                      <div className="d-flex align-items-center gap-2">
-                        <div className="sneat-avatar avatar-online">
-                          <img src={avatarSrc} alt="" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="fw-semibold small text-heading text-truncate">
-                            {userName}
-                          </div>
-                          <div
-                            className="text-muted text-truncate"
-                            style={{ fontSize: "0.75rem" }}
-                          >
-                            {userRoleLabel || portalBadge}
-                          </div>
-                        </div>
+                      <div className="fw-semibold small text-heading text-truncate">
+                        {userName}
                       </div>
                       {userEmail && (
                         <div
-                          className="text-muted text-truncate mt-2 pt-2 border-top"
+                          className="text-muted text-truncate"
                           style={{ fontSize: "0.75rem" }}
                         >
                           {userEmail}
                         </div>
                       )}
+                      <div className="mt-1">
+                        <span className="badge bg-label-secondary">
+                          {userRoleLabel || portalBadge}
+                        </span>
+                      </div>
                     </li>
                     <li>
                       <hr className="dropdown-divider my-1" />
@@ -381,7 +351,6 @@ export function MetisShell({
           {/* Main Content Wrapper */}
           <div className="content-wrapper">
             <main id="main-content" className="container-xxl flex-grow-1 container-p-y">
-              {/* Breadcrumbs */}
               {breadcrumbs && breadcrumbs.length > 0 && (
                 <nav aria-label="breadcrumb" className="mb-1">
                   <ol className="breadcrumb mb-0 small">
@@ -411,7 +380,6 @@ export function MetisShell({
                 </nav>
               )}
 
-              {/* Page Header */}
               <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
                 <div className="min-w-0">
                   <h1 className="h4 mb-0 fw-bold text-heading">{pageTitle}</h1>
@@ -431,10 +399,8 @@ export function MetisShell({
 
             <footer className="content-footer">
               <div className="container-xxl d-flex flex-wrap justify-content-between align-items-center gap-2 px-0">
-                <span>
-                  &copy; 2026 Asia Pacific College &middot; CampusSync ({portalLabel})
-                </span>
-                <span>Student Activities Office</span>
+                <span>&copy; 2026 CampusSync &middot; {portalLabel}</span>
+                <span>Student Activities Event Clearance</span>
               </div>
             </footer>
           </div>

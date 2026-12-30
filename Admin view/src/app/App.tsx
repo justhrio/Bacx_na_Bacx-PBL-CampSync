@@ -2717,37 +2717,23 @@ export function CoordinatorInterface({
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredFacilitators.map((acc, idx) => {
-                        const avatarFiles = ["1.png", "5.png", "6.png", "7.png"];
-                        const rowAvatar = `/assets/img/avatars/${avatarFiles[idx % avatarFiles.length]}`;
-                        return (
-                          <tr key={acc.id}>
-                            <td className="font-monospace small text-muted">{acc.id}</td>
-                            <td>
-                              <div className="d-flex align-items-center gap-2">
-                                <img
-                                  src={rowAvatar}
-                                  alt={acc.full_name}
-                                  width={32}
-                                  height={32}
-                                  className="rounded-circle flex-shrink-0"
-                                  style={{ objectFit: "cover" }}
-                                />
-                                <span className="fw-medium small text-heading">{acc.full_name}</span>
-                              </div>
-                            </td>
-                            <td className="small text-muted">{acc.email}</td>
-                            <td className="small fw-medium text-primary">{acc.organization}</td>
-                            <td className="small text-muted">
-                              {acc.proposalsCount} proposal{acc.proposalsCount === 1 ? "" : "s"} &middot;{" "}
-                              {acc.last_active}
-                            </td>
-                            <td>
-                              <span className="badge bg-label-success">{acc.status}</span>
-                            </td>
-                          </tr>
-                        );
-                      })}
+                      {filteredFacilitators.map((acc) => (
+                        <tr key={acc.id}>
+                          <td className="font-monospace small text-muted">{acc.id}</td>
+                          <td>
+                            <span className="fw-medium small text-heading">{acc.full_name}</span>
+                          </td>
+                          <td className="small text-muted">{acc.email}</td>
+                          <td className="small fw-medium text-primary">{acc.organization}</td>
+                          <td className="small text-muted tabular-nums">
+                            {acc.proposalsCount} proposal{acc.proposalsCount === 1 ? "" : "s"} &middot;{" "}
+                            {acc.last_active}
+                          </td>
+                          <td>
+                            <span className="badge bg-label-success">{acc.status}</span>
+                          </td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
