@@ -11,6 +11,7 @@ import {
   fetchBackendSurveyResponses,
   fetchEventDocuments,
   fetchPublicSurveyFromBackend,
+  getAiBackendUrl,
   publishAiSurvey,
   runDocumentPreScreen,
   submitPublicSurveyResponseToBackend,
@@ -120,6 +121,8 @@ export function formatEventDateDisplay(dateStr?: string | null): string {
 
 export interface FacilitatorAccount {
   id: string;
+  user_id: number;
+  role_id: 1 | 2 | 3;
   full_name: string;
   email: string;
   organization: string;
@@ -127,6 +130,20 @@ export interface FacilitatorAccount {
   proposalsCount: number;
   status: "Active" | "Inactive";
   last_active: string;
+  created_at?: string;
+}
+
+export type ManagedRoleId = 1 | 2 | 3;
+
+export function formatAccountRoleName(roleId: number): string {
+  if (roleId === 2) return "Admin Coordinator";
+  if (roleId === 3) return "Department Head";
+  return "Activity Facilitator";
+}
+
+export function formatAccountCode(roleId: number, userId: number): string {
+  const prefix = roleId === 2 ? "ADM" : roleId === 3 ? "DPT" : "FAC";
+  return `${prefix}-${String(userId).padStart(4, "0")}`;
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -142,26 +159,39 @@ export function validateDistributionEmail(email: string): { valid: boolean; erro
   return { valid: true };
 }
 
-/**
- * Queries live school-issued Facilitator accounts (role_id = 1) + proposal counts in parallel.
- */
-export async function fetchFacilitatorRegistry(): Promise<FacilitatorAccount[]> {
-  const [{ data: usersData, error: usersErr }, { data: eventsData }] = await Promise.all([
-    supabase
-      .from("users")
-      .select("user_id, full_name, email, organization, role_id, created_at")
-      .eq("role_id", 1)
-      .order("user_id", { ascending: false }),
-    supabase.from("events").select("event_id, organization, submitted_at, updated_at"),
-  ]);
+async function fetchUsersWithFallback(roleId?: number): Promise<any[]> {
+  let query = supabase
+    .from("users")
+    .select("user_id, full_name, email, organization, role_id, created_at")
+    .order("user_id", { ascending: false });
 
-  if (usersErr || !Array.isArray(usersData)) {
-    return [];
+  if (roleId) {
+    query = query.eq("role_id", roleId);
   }
 
+  const { data, error } = await query;
+  if (!error && Array.isArray(data)) {
+    return data;
+  }
+
+  try {
+    const base = getAiBackendUrl();
+    const qs = roleId ? `?role_id=${roleId}` : "";
+    const resp = await fetch(`${base}/api/accounts${qs}`);
+    if (resp.ok) {
+      const json = (await resp.json()) as { accounts?: any[] };
+      if (Array.isArray(json.accounts)) return json.accounts;
+    }
+  } catch {
+    // ignore backend fallback error
+  }
+  return [];
+}
+
+function mapUserRowsToAccounts(usersData: any[], eventsData: any[] | null): FacilitatorAccount[] {
   const orgCounts = new Map<string, { count: number; lastDate: string | null }>();
   if (Array.isArray(eventsData)) {
-    for (const ev of eventsData as any[]) {
+    for (const ev of eventsData) {
       const key = String(ev.organization || "").trim().toLowerCase();
       if (!key) continue;
       const existing = orgCounts.get(key) || { count: 0, lastDate: null };
@@ -175,20 +205,176 @@ export async function fetchFacilitatorRegistry(): Promise<FacilitatorAccount[]> 
   }
 
   return usersData.map((u: any) => {
+    const userId = Number(u.user_id);
+    const rId = (Number(u.role_id) === 2 ? 2 : Number(u.role_id) === 3 ? 3 : 1) as ManagedRoleId;
     const orgKey = String(u.organization || "").trim().toLowerCase();
     const activity = orgCounts.get(orgKey);
     const lastDateRaw = activity?.lastDate || u.created_at;
     return {
-      id: `FAC-${String(u.user_id).padStart(4, "0")}`,
-      full_name: u.full_name || "School-Issued Facilitator",
+      id: formatAccountCode(rId, userId),
+      user_id: userId,
+      role_id: rId,
+      full_name: u.full_name || formatAccountRoleName(rId),
       email: u.email || "",
-      organization: u.organization || "Student Organization",
-      role: "Activity Facilitator",
-      proposalsCount: activity?.count || 0,
+      organization: u.organization || "Asia Pacific College",
+      role: formatAccountRoleName(rId),
+      proposalsCount: rId === 1 ? activity?.count || 0 : 0,
       status: "Active",
       last_active: lastDateRaw ? formatEventDateDisplay(lastDateRaw) : "Active",
+      created_at: u.created_at,
     };
   });
+}
+
+export async function fetchFacilitatorRegistry(): Promise<FacilitatorAccount[]> {
+  const [usersData, { data: eventsData }] = await Promise.all([
+    fetchUsersWithFallback(1),
+    supabase.from("events").select("event_id, organization, submitted_at, updated_at"),
+  ]);
+  return mapUserRowsToAccounts(usersData, eventsData || null);
+}
+
+export async function fetchManagedAccounts(): Promise<FacilitatorAccount[]> {
+  const [usersData, { data: eventsData }] = await Promise.all([
+    fetchUsersWithFallback(),
+    supabase.from("events").select("event_id, organization, submitted_at, updated_at"),
+  ]);
+  return mapUserRowsToAccounts(usersData, eventsData || null);
+}
+
+export async function createManagedAccount(input: {
+  full_name: string;
+  email: string;
+  organization: string;
+  role_id: ManagedRoleId;
+  password: string;
+}): Promise<void> {
+  const fullName = input.full_name.trim();
+  const email = input.email.trim().toLowerCase();
+  const organization = input.organization.trim();
+  const password = input.password.trim();
+
+  if (!fullName) throw new Error("Full name is required.");
+  if (!EMAIL_REGEX.test(email)) throw new Error("Please enter a valid institutional email address.");
+  if (!organization) throw new Error("Organization or department is required.");
+  if (password.length < 6) throw new Error("Initial password must be at least 6 characters.");
+
+  const { data: existing } = await supabase
+    .from("users")
+    .select("user_id")
+    .eq("email", email)
+    .maybeSingle();
+
+  if (existing) {
+    throw new Error("An account with this email address already exists.");
+  }
+
+  const { error } = await supabase.from("users").insert([
+    {
+      full_name: fullName,
+      email,
+      organization,
+      role_id: input.role_id,
+      password_hash: password,
+    },
+  ]);
+
+  if (!error) return;
+
+  const base = getAiBackendUrl();
+  const resp = await fetch(`${base}/api/accounts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      full_name: fullName,
+      email,
+      organization,
+      role_id: input.role_id,
+      password,
+    }),
+  });
+  if (!resp.ok) {
+    const body = (await resp.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error || error.message || "Could not create account.");
+  }
+}
+
+export async function updateManagedAccount(
+  userId: number,
+  input: {
+    full_name: string;
+    email: string;
+    organization: string;
+    role_id: ManagedRoleId;
+    password?: string;
+  }
+): Promise<void> {
+  const fullName = input.full_name.trim();
+  const email = input.email.trim().toLowerCase();
+  const organization = input.organization.trim();
+  const password = (input.password || "").trim();
+
+  if (!fullName) throw new Error("Full name is required.");
+  if (!EMAIL_REGEX.test(email)) throw new Error("Please enter a valid institutional email address.");
+  if (!organization) throw new Error("Organization or department is required.");
+  if (password && password.length < 6) {
+    throw new Error("New password must be at least 6 characters.");
+  }
+
+  const { data: clash } = await supabase
+    .from("users")
+    .select("user_id")
+    .eq("email", email)
+    .neq("user_id", userId)
+    .maybeSingle();
+
+  if (clash) {
+    throw new Error("Another account already uses this email address.");
+  }
+
+  const updates: Record<string, unknown> = {
+    full_name: fullName,
+    email,
+    organization,
+    role_id: input.role_id,
+  };
+  if (password) {
+    updates.password_hash = password;
+  }
+
+  const { error } = await supabase.from("users").update(updates).eq("user_id", userId);
+  if (!error) return;
+
+  const base = getAiBackendUrl();
+  const resp = await fetch(`${base}/api/accounts/${userId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      full_name: fullName,
+      email,
+      organization,
+      role_id: input.role_id,
+      ...(password ? { password } : {}),
+    }),
+  });
+  if (!resp.ok) {
+    const body = (await resp.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error || error.message || "Could not update account.");
+  }
+}
+
+export async function deleteManagedAccount(userId: number): Promise<void> {
+  const { error } = await supabase.from("users").delete().eq("user_id", userId);
+  if (!error) return;
+
+  const base = getAiBackendUrl();
+  const resp = await fetch(`${base}/api/accounts/${userId}`, {
+    method: "DELETE",
+  });
+  if (!resp.ok) {
+    const body = (await resp.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error || error.message || "Could not delete account.");
+  }
 }
 
 export function filterFacilitatorRegistry(
@@ -202,7 +388,8 @@ export function filterFacilitatorRegistry(
       acc.full_name.toLowerCase().includes(q) ||
       acc.organization.toLowerCase().includes(q) ||
       acc.email.toLowerCase().includes(q) ||
-      acc.id.toLowerCase().includes(q)
+      acc.id.toLowerCase().includes(q) ||
+      acc.role.toLowerCase().includes(q)
   );
 }
 

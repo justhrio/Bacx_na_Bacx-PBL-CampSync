@@ -709,13 +709,189 @@ h6,
   padding-top: 1.125rem;
 }
 
-/* Status dot indicator for Resend/Postmark-style tables */
-.cs-status-dot {
+/* Flat, dot-free semantic status tags (WCAG high contrast, 4px radius) */
+.cs-status-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  border-radius: 0.25rem;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.cs-status-approved {
+  background-color: #ecfdf3;
+  color: #067647;
+  border-color: #abefc6;
+}
+
+.cs-status-pending {
+  background-color: #eff4fb;
+  color: #1b3b6f;
+  border-color: #c5d7f2;
+}
+
+.cs-status-revision {
+  background-color: #fffaeb;
+  color: #b54708;
+  border-color: #fedf89;
+}
+
+.cs-status-rejected {
+  background-color: #fef3f2;
+  color: #b42318;
+  border-color: #fecdca;
+}
+
+.cs-status-muted {
+  background-color: #f3f4f6;
+  color: #4b5563;
+  border-color: #d1d5db;
+}
+
+.cs-status-info {
+  background-color: #f0f9ff;
+  color: #026aa2;
+  border-color: #b9e6fe;
+}
+
+/* Underline tab strip for dense tables and multi-file viewers */
+.cs-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.cs-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.cs-tab-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.6rem 0.85rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #566a7f;
+  font-size: 0.84rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.cs-tab-btn:hover {
+  color: #1b3b6f;
+}
+
+.cs-tab-btn.active {
+  color: #1b3b6f;
+  font-weight: 600;
+  border-bottom-color: #1b3b6f;
+}
+
+.cs-tab-count {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #697a8d;
+  background-color: #eef0f3;
+  border-radius: 0.2rem;
+  padding: 0.05rem 0.38rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-tab-btn.active .cs-tab-count {
+  background-color: #e7eef8;
+  color: #1b3b6f;
+}
+
+/* Integrated table toolbar and inline expanded row panel */
+.cs-table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1.25rem;
+  background-color: #fafbfc;
+  border-bottom: 1px solid #eceef1;
+}
+
+.cs-row-detail td {
+  background-color: #fafbfc !important;
+  border-top: 0;
+  padding: 0.9rem 1.25rem !important;
+}
+
+.cs-rate-bar {
+  width: 56px;
+  height: 4px;
+  background-color: #e4e6e8;
+  border-radius: 2px;
+  overflow: hidden;
   display: inline-block;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.cs-rate-bar-fill {
+  height: 100%;
+  background-color: #1b3b6f;
+}
+
+.cs-file-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 210px;
+  padding: 0.15rem 0.45rem;
+  font-size: 0.76rem;
+  color: #384551;
+  background-color: #f8f9fb;
+  border: 1px solid #dfe3e8;
+  border-radius: 0.25rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.cs-file-link:hover {
+  border-color: #1b3b6f;
+  color: #1b3b6f;
+  background-color: #f3f6fb;
+}
+
+/* Compact inline proposal document previewer */
+.cs-doc-tab-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 1rem;
+  border-bottom: 1px solid #eceef1;
+  background-color: #fafbfc;
+  overflow-x: auto;
+}
+
+.cs-doc-preview-box {
+  border: 1px solid #dfe3e8;
+  border-radius: 0.375rem;
+  background-color: #f8f9fb;
+  padding: 0.5rem;
+  text-align: center;
+}
+
+.cs-doc-zoom-canvas {
+  max-height: 76vh;
+  overflow: auto;
+  padding: 0.5rem;
+  text-align: center;
 }
 
 /* Stripe / Linear style right-side slide-over detail drawer */

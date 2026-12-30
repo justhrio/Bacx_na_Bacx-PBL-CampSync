@@ -30,6 +30,7 @@ import {
 import { MetisShell, type MetisNavItem } from "./MetisShell";
 import { MetisApexChart } from "./MetisApexChart";
 import { ApcSchoolCalendarCard } from "./ApcSchoolCalendarCard";
+import { ProposalDocumentPreview } from "./ProposalDocumentPreview";
 
 export type FacilitatorUser = PortalUser;
 
@@ -69,27 +70,23 @@ function StatusBadge({ status }: { status?: string }) {
   const s = (status || "pending").toLowerCase().trim();
   const cls =
     s === "approved" || s === "completed"
-      ? "bg-label-success"
+      ? "cs-status-approved"
       : s === "needs_revision" || s === "revision"
-      ? "bg-label-warning"
+      ? "cs-status-revision"
       : s === "rejected"
-      ? "bg-label-danger"
-      : "bg-label-primary";
-  const dotCls =
-    s === "approved" || s === "completed"
-      ? "bg-success"
-      : s === "needs_revision" || s === "revision"
-      ? "bg-warning"
+      ? "cs-status-rejected"
+      : "cs-status-pending";
+  const label =
+    s === "needs_revision" || s === "revision"
+      ? "Needs Revision"
+      : s === "approved"
+      ? "Approved"
+      : s === "completed"
+      ? "Completed"
       : s === "rejected"
-      ? "bg-danger"
-      : "bg-primary";
-  const label = s === "needs_revision" || s === "revision" ? "Needs Revision" : s;
-  return (
-    <span className={`badge text-capitalize d-inline-flex align-items-center gap-1 ${cls}`}>
-      <span className={`cs-status-dot ${dotCls}`} aria-hidden="true" />
-      {label}
-    </span>
-  );
+      ? "Rejected"
+      : "Pending";
+  return <span className={`cs-status-tag ${cls}`}>{label}</span>;
 }
 
 function getRevisionDeadlineLabel(eventDateStr?: string): string {
@@ -121,10 +118,10 @@ export function FacilitatorInterface({
   const [reportsBundle, setReportsBundle] = useState<EventReportsBundle | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // Submitted proposals filter & slide-over detail drawer selection
   const [submittedFilter, setSubmittedFilter] = useState<
     "all" | "pending" | "revision" | "approved" | "rejected"
   >("all");
+  const [submittedSort, setSubmittedSort] = useState<"newest" | "event_date" | "title">("newest");
   const [expandedEventId, setExpandedEventId] = useState<number | null>(null);
   const [copiedHashId, setCopiedHashId] = useState<number | null>(null);
 
@@ -555,7 +552,7 @@ export function FacilitatorInterface({
 
   const filteredSubmitted = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
-    return events.filter((ev) => {
+    const list = events.filter((ev) => {
       const s = (ev.status || "pending").toLowerCase();
       if (submittedFilter === "pending" && s !== "pending") return false;
       if (submittedFilter === "revision" && !isRevisionStatus(s)) return false;
@@ -568,7 +565,17 @@ export function FacilitatorInterface({
         (ev.organization || "").toLowerCase().includes(q)
       );
     });
-  }, [events, submittedFilter, globalSearch]);
+
+    return [...list].sort((a, b) => {
+      if (submittedSort === "event_date") {
+        return new Date(a.event_date || 0).getTime() - new Date(b.event_date || 0).getTime();
+      }
+      if (submittedSort === "title") {
+        return a.title.localeCompare(b.title);
+      }
+      return b.event_id - a.event_id;
+    });
+  }, [events, submittedFilter, submittedSort, globalSearch]);
 
   // ApexCharts configuration (Event Reports live DB data)
   const orgTurnoutChartOptions: ApexOptions = useMemo(() => {
@@ -697,7 +704,6 @@ export function FacilitatorInterface({
         </div>
       }
     >
-      {/* ── TAB 1: HOME (ANNOUNCEMENTS FIRST + APC SCHOOL CALENDAR + KPIS + PIPELINE + REVISIONS) ── */}
       {activeNav === "home" && (
         <div className="d-flex flex-column gap-4">
           {/* 1. Institutional Announcements FIRST — Admin broadcasts appear right at the top */}
@@ -975,7 +981,6 @@ export function FacilitatorInterface({
         </div>
       )}
 
-      {/* ── TAB 2: SUBMIT / EDIT & RESUBMIT PROPOSAL (METIS FORMS.HTML 8/4 LAYOUT) ── */}
       {activeNav === "submit" && (
         <div className="row g-4">
           <div className="col-lg-8">
@@ -1448,7 +1453,6 @@ export function FacilitatorInterface({
         </div>
       )}
 
-      {/* ── TAB 3: SUBMITTED PROPOSALS (STRIPE / LINEAR CLEAN TABLE + SLIDE-OVER DRAWER) ── */}
       {activeNav === "submitted" && (() => {
         const inspectedProposal =
           expandedEventId != null
@@ -1518,10 +1522,9 @@ export function FacilitatorInterface({
               </div>
             </div>
 
-            {/* Clean Full-Width Submissions Table Card */}
             <div className="card">
-              <div className="card-header d-flex flex-wrap align-items-center justify-content-between gap-3">
-                <ul className="nav nav-pills flex-wrap gap-1" role="tablist" aria-label="Filter proposals by status">
+              <div className="px-3 px-md-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div className="cs-tabs" role="tablist" aria-label="Filter proposals by status">
                   {(
                     [
                       ["all", "All", events.length],
@@ -1533,33 +1536,39 @@ export function FacilitatorInterface({
                   ).map(([key, label, count]) => {
                     const active = submittedFilter === key;
                     return (
-                      <li className="nav-item" key={key} role="presentation">
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={active}
-                          onClick={() => setSubmittedFilter(key)}
-                          className={`nav-link py-1 px-3 small fw-medium ${
-                            active ? "active" : "text-secondary"
-                          }`}
-                        >
-                          {label}
-                          <span
-                            className={`badge rounded-pill ms-2 tabular-nums ${
-                              active ? "bg-white text-primary" : "bg-label-secondary"
-                            }`}
-                          >
-                            {count}
-                          </span>
-                        </button>
-                      </li>
+                      <button
+                        key={key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setSubmittedFilter(key)}
+                        className={`cs-tab-btn${active ? " active" : ""}`}
+                      >
+                        <span>{label}</span>
+                        <span className="cs-tab-count">{count}</span>
+                      </button>
                     );
                   })}
-                </ul>
+                </div>
 
-                <span className="small text-muted tabular-nums">
-                  Showing {filteredSubmitted.length} of {events.length}
-                </span>
+                <div className="d-flex flex-wrap align-items-center gap-2 py-2">
+                  <select
+                    aria-label="Sort submitted proposals"
+                    value={submittedSort}
+                    onChange={(e) =>
+                      setSubmittedSort(e.target.value as "newest" | "event_date" | "title")
+                    }
+                    className="form-select form-select-sm"
+                    style={{ width: "auto", minWidth: 155 }}
+                  >
+                    <option value="newest">Sort: Newest</option>
+                    <option value="event_date">Sort: Event Date</option>
+                    <option value="title">Sort: Title (A–Z)</option>
+                  </select>
+                  <span className="small text-muted tabular-nums">
+                    {filteredSubmitted.length} of {events.length}
+                  </span>
+                </div>
               </div>
 
               <div className="card-body p-0">
@@ -1593,6 +1602,7 @@ export function FacilitatorInterface({
                         <tr>
                           <th className="ps-4">Proposal</th>
                           <th>Schedule &amp; Venue</th>
+                          <th>Submitted Files</th>
                           <th>Routing</th>
                           <th>Status</th>
                           <th className="text-end pe-4">Actions</th>
@@ -1604,6 +1614,8 @@ export function FacilitatorInterface({
                           const needsRev = isRevisionStatus(item.status);
                           const routing = getEventBudgetDeclaration(item);
                           const isSelected = expandedEventId === item.event_id;
+                          const primaryFile = decoded.files[0];
+                          const extraFileCount = Math.max(0, decoded.files.length - 1);
 
                           return (
                             <tr
@@ -1613,7 +1625,7 @@ export function FacilitatorInterface({
                               style={{ cursor: "pointer" }}
                             >
                               <td className="ps-4">
-                                <div className="d-flex align-items-center gap-2">
+                                <div className="d-flex align-items-baseline gap-2">
                                   <span className="fw-semibold small text-heading">
                                     {item.title}
                                   </span>
@@ -1624,17 +1636,8 @@ export function FacilitatorInterface({
                                     #{item.event_id}
                                   </span>
                                 </div>
-                                <div
-                                  className="text-muted d-flex flex-wrap align-items-center gap-2 mt-1"
-                                  style={{ fontSize: "0.78rem" }}
-                                >
-                                  <span>{item.organization || "Student Organization"}</span>
-                                  {decoded.files.length > 0 && (
-                                    <span className="text-muted">
-                                      &middot; {decoded.files.length}{" "}
-                                      {decoded.files.length === 1 ? "file" : "files"}
-                                    </span>
-                                  )}
+                                <div className="text-muted" style={{ fontSize: "0.78rem" }}>
+                                  {item.organization || "Student Organization"}
                                 </div>
                               </td>
                               <td className="small">
@@ -1648,10 +1651,48 @@ export function FacilitatorInterface({
                                   &middot; {item.venue || "No venue"}
                                 </div>
                               </td>
-                              <td>
-                                <span className="badge bg-label-secondary">
-                                  {routing === "with_budget" ? "With-Budget" : "No-Budget"}
-                                </span>
+                              <td onClick={(e) => e.stopPropagation()}>
+                                {primaryFile ? (
+                                  <div className="d-flex flex-wrap align-items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const url = carriedAttachmentToBlobUrl(primaryFile);
+                                        if (url) window.open(url, "_blank", "noopener,noreferrer");
+                                      }}
+                                      className="cs-file-link"
+                                      title={`Open ${primaryFile.name}`}
+                                    >
+                                      <i className="bx bx-file-blank flex-shrink-0" aria-hidden="true" />
+                                      <span className="text-truncate">{primaryFile.name}</span>
+                                    </button>
+                                    {extraFileCount > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setExpandedEventId(item.event_id)}
+                                        className="btn btn-link btn-sm p-0 text-decoration-none small text-muted tabular-nums"
+                                      >
+                                        +{extraFileCount} more
+                                      </button>
+                                    )}
+                                  </div>
+                                ) : item.document_path ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setExpandedEventId(item.event_id)}
+                                    className="cs-file-link"
+                                  >
+                                    <i className="bx bx-file-blank flex-shrink-0" aria-hidden="true" />
+                                    <span className="text-truncate">
+                                      {item.document_path.split("/").pop() || "Proposal file"}
+                                    </span>
+                                  </button>
+                                ) : (
+                                  <span className="small text-muted">No files</span>
+                                )}
+                              </td>
+                              <td className="small text-muted text-nowrap">
+                                {routing === "with_budget" ? "With-Budget" : "No-Budget"}
                               </td>
                               <td>
                                 <StatusBadge status={item.status} />
@@ -1677,7 +1718,7 @@ export function FacilitatorInterface({
                                     className="btn btn-sm btn-outline-secondary py-0 px-2"
                                     style={{ fontSize: "0.78rem", height: 28 }}
                                   >
-                                    Inspect
+                                    Details
                                   </button>
                                 </div>
                               </td>
@@ -1691,7 +1732,6 @@ export function FacilitatorInterface({
               </div>
             </div>
 
-            {/* Right-Side Slide-Over Proposal Detail Drawer (Stripe / Linear Pattern) */}
             {inspectedProposal && inspectedDecoded && (
               <div
                 className="cs-drawer-backdrop"
@@ -1720,7 +1760,6 @@ export function FacilitatorInterface({
                   </div>
 
                   <div className="cs-drawer-body d-flex flex-column gap-4">
-                    {/* Proposal Header */}
                     <div>
                       <h2 className="h5 fw-bold text-heading mb-1">
                         {inspectedProposal.title}
@@ -1730,7 +1769,6 @@ export function FacilitatorInterface({
                       </div>
                     </div>
 
-                    {/* Reviewer Revision Remarks */}
                     {inspectedNeedsRev && (
                       <div className="alert alert-warning mb-0 small">
                         <div className="fw-semibold mb-1">Reviewer Revision Notes</div>
@@ -1741,14 +1779,13 @@ export function FacilitatorInterface({
                       </div>
                     )}
 
-                    {/* RA 8792 Signed Endorsement Receipt */}
                     {inspectedApproved && (
                       <div className="border border-success-subtle rounded p-3 bg-light small d-flex flex-column gap-2">
                         <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
                           <span className="fw-semibold text-success">
                             Institutional Clearance Endorsement
                           </span>
-                          <span className="badge bg-label-success">RA 8792 Signed</span>
+                          <span className="cs-status-tag cs-status-approved">RA 8792 Signed</span>
                         </div>
                         {inspectedProposal.clearance_hash && (
                           <div>
@@ -1783,30 +1820,29 @@ export function FacilitatorInterface({
                       </div>
                     )}
 
-                    {/* Structured Key-Value Event Details */}
                     <div className="border rounded overflow-hidden">
                       <div className="row g-0">
                         <div className="col-6 p-3 border-end border-bottom">
-                          <div className="cs-metric-label mb-1">Event Date</div>
+                          <div className="small text-muted mb-1">Event Date</div>
                           <div className="small fw-semibold text-heading tabular-nums">
                             {formatEventDateDisplay(inspectedProposal.event_date)}
                           </div>
                         </div>
                         <div className="col-6 p-3 border-bottom">
-                          <div className="cs-metric-label mb-1">Time</div>
+                          <div className="small text-muted mb-1">Time</div>
                           <div className="small fw-semibold text-heading tabular-nums">
                             {inspectedProposal.start_time || "--"} –{" "}
                             {inspectedProposal.end_time || "--"}
                           </div>
                         </div>
                         <div className="col-6 p-3 border-end">
-                          <div className="cs-metric-label mb-1">Venue</div>
+                          <div className="small text-muted mb-1">Venue</div>
                           <div className="small fw-semibold text-heading">
                             {inspectedProposal.venue || "Unspecified"}
                           </div>
                         </div>
                         <div className="col-6 p-3">
-                          <div className="cs-metric-label mb-1">Routing &amp; Crowd</div>
+                          <div className="small text-muted mb-1">Routing &amp; Attendees</div>
                           <div className="small fw-semibold text-heading">
                             {inspectedRouting === "with_budget" ? "With-Budget" : "No-Budget"}
                             {inspectedProposal.proposed_attendees
@@ -1817,21 +1853,23 @@ export function FacilitatorInterface({
                       </div>
                     </div>
 
-                    {/* Description */}
                     {inspectedDecoded.cleanDescription && (
                       <div>
-                        <div className="cs-metric-label mb-2">Description &amp; Objectives</div>
+                        <div className="small fw-semibold text-heading mb-1">
+                          Description &amp; Objectives
+                        </div>
                         <p className="small text-secondary mb-0" style={{ lineHeight: 1.6 }}>
                           {inspectedDecoded.cleanDescription}
                         </p>
                       </div>
                     )}
 
-                    {/* Registration Link */}
                     {(inspectedProposal.external_registration_link ||
                       inspectedProposal.registration_link) && (
                       <div>
-                        <div className="cs-metric-label mb-1">Registration Link</div>
+                        <div className="small fw-semibold text-heading mb-1">
+                          Registration Link
+                        </div>
                         <a
                           href={
                             inspectedProposal.external_registration_link ||
@@ -1847,43 +1885,14 @@ export function FacilitatorInterface({
                       </div>
                     )}
 
-                    {/* Attached Files */}
-                    <div>
-                      <div className="cs-metric-label mb-2">
-                        Attached Documents ({inspectedDecoded.files.length})
-                      </div>
-                      {inspectedDecoded.files.length === 0 ? (
-                        <div className="small text-muted border rounded p-3 bg-light">
-                          No attached document previews stored on this record.
-                        </div>
-                      ) : (
-                        <div className="border rounded overflow-hidden">
-                          {inspectedDecoded.files.map((att, idx) => (
-                            <div
-                              key={`${inspectedProposal.event_id}-att-${idx}`}
-                              className={`p-2 px-3 d-flex align-items-center justify-content-between gap-2 bg-white${
-                                idx > 0 ? " border-top" : ""
-                              }`}
-                            >
-                              <span className="small fw-medium text-heading text-truncate">
-                                {att.name}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const url = carriedAttachmentToBlobUrl(att);
-                                  if (url) window.open(url, "_blank", "noopener,noreferrer");
-                                }}
-                                className="btn btn-sm btn-outline-primary py-0 px-2 flex-shrink-0"
-                                style={{ fontSize: "0.78rem", height: 26 }}
-                              >
-                                Open
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+                    <ProposalDocumentPreview
+                      carriedFiles={inspectedDecoded.files}
+                      documentBucket={inspectedProposal.document_bucket}
+                      documentPath={inspectedProposal.document_path}
+                      waiverPath={inspectedProposal.waiver_path}
+                      compact
+                      title="Submitted Files"
+                    />
                   </div>
 
                   <div className="cs-drawer-footer">
@@ -1914,7 +1923,6 @@ export function FacilitatorInterface({
         );
       })()}
 
-      {/* ── TAB 4: EVENT REPORTS (UC-07 ORG-SCOPED READ-ONLY WITH APEXCHARTS) ── */}
       {activeNav === "reports" && (
         <div className="d-flex flex-column gap-4">
           <div className="cs-metric-strip" aria-label="Organization event report metrics">

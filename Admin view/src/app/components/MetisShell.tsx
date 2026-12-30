@@ -213,7 +213,7 @@ export function MetisShell({
                         item.badge !== "" &&
                         item.badge !== 0 && (
                           <span
-                            className={`badge rounded-pill ms-auto menu-badge tabular-nums ${badgeClass}`}
+                            className={`badge rounded-1 ms-auto menu-badge tabular-nums ${badgeClass}`}
                           >
                             {item.badge}
                           </span>

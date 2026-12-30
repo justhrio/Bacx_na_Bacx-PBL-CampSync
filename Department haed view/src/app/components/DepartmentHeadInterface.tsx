@@ -11,25 +11,18 @@ import {
 import {
   aiLocalCache,
   analyzeAiSurveyFeedback,
-  deriveAuditStatus,
-  extractDefectItems,
   fetchEventDocuments,
-  formatDefectsForRevisionNote,
   generateAiSurvey,
   runBatchProposalTriage,
   type GeneratedQuestionType,
   type GeneratedSurveyQuestion,
   type GeneratedSurveyResult,
-  type PreScreenResult,
   type StoredEventDocumentMeta,
   type SurveyDiagnosticsResult,
   type SurveyResponseEntry,
   type TriageResult,
 } from "../../lib/aiClient";
-import {
-  carriedAttachmentToBlobUrl,
-  decodeProposalDescription,
-} from "../../lib/proposalAttachments";
+import { decodeProposalDescription } from "../../lib/proposalAttachments";
 import {
   approveEventProposal,
   buildPublicSurveyUrl,
@@ -43,7 +36,6 @@ import {
   publishInstitutionalAnnouncement,
   rejectEventProposal,
   requestProposalRevision,
-  resolveOrRunProposalDocumentCheck,
   saveAndPublishEventSurvey,
   sortProposalsByPriority,
   toggleEventSurveyActiveStatus,
@@ -54,6 +46,7 @@ import {
 import { MetisLogin, type MetisLoginCredentials } from "./MetisLogin";
 import { MetisShell, type MetisNavItem } from "./MetisShell";
 import { MetisApexChart } from "./MetisApexChart";
+import { ProposalDocumentPreview } from "./ProposalDocumentPreview";
 
 type DeptNavView = "Home" | "Proposal Approvals" | "Event Surveys" | "Event Reports";
 
@@ -83,25 +76,34 @@ function StatusBadge({ status }: { status?: string }) {
   const s = normalizedStatus(status);
   const cls =
     s === "approved" || s === "completed"
-      ? "bg-label-success"
+      ? "cs-status-approved"
       : s === "needs_revision" || s === "revision"
-      ? "bg-label-warning"
+      ? "cs-status-revision"
       : s === "rejected"
-      ? "bg-label-danger"
-      : "bg-label-primary";
-  const label = s === "needs_revision" || s === "revision" ? "Needs Revision" : s;
-  return <span className={`badge text-capitalize ${cls}`}>{label}</span>;
+      ? "cs-status-rejected"
+      : "cs-status-pending";
+  const label =
+    s === "needs_revision" || s === "revision"
+      ? "Needs Revision"
+      : s === "approved"
+      ? "Approved"
+      : s === "completed"
+      ? "Completed"
+      : s === "rejected"
+      ? "Rejected"
+      : "Pending";
+  return <span className={`cs-status-tag ${cls}`}>{label}</span>;
 }
 
 function PriorityBadge({ tier, complexity }: { tier: "P1" | "P2" | "P3"; complexity?: number }) {
   const cls =
     tier === "P1"
-      ? "bg-label-danger"
+      ? "cs-status-rejected"
       : tier === "P2"
-      ? "bg-label-warning"
-      : "bg-label-secondary";
+      ? "cs-status-revision"
+      : "cs-status-muted";
   return (
-    <span className={`badge ${cls}`}>
+    <span className={`cs-status-tag tabular-nums ${cls}`}>
       {tier}
       {complexity !== undefined ? ` · C${complexity}` : ""}
     </span>
@@ -867,15 +869,7 @@ function ProposalApprovalsView({
   );
   const [triageLoading, setTriageLoading] = useState(false);
   const [triageError, setTriageError] = useState("");
-
-  const [preScreenMap, setPreScreenMap] = useState<Record<string, PreScreenResult>>(() =>
-    aiLocalCache.getPreScreens()
-  );
   const [remoteDocsMap, setRemoteDocsMap] = useState<Record<number, StoredEventDocumentMeta[]>>({});
-  const [docCheckState, setDocCheckState] = useState<
-    "IDLE" | "PROCESSING" | "READY" | "NO_DOCUMENTS" | "ERROR"
-  >("IDLE");
-  const [docCheckError, setDocCheckError] = useState("");
 
   const [actionLoading, setActionLoading] = useState(false);
   const [actionFeedback, setActionFeedback] = useState("");
@@ -959,39 +953,14 @@ function ProposalApprovalsView({
     };
   }, [pendingOnly.length]);
 
-  // Auto-run document check when opening a proposal (UC-04)
   useEffect(() => {
-    if (!selected) {
-      setDocCheckState("IDLE");
-      return;
-    }
+    if (!selected) return;
     let cancelled = false;
-    setDocCheckError("");
-    setDocCheckState("PROCESSING");
-
-    void (async () => {
-      const [checkRes, docsRes] = await Promise.all([
-        resolveOrRunProposalDocumentCheck(selected, preScreenMap[String(selected.event_id)]),
-        fetchEventDocuments(selected.event_id),
-      ]);
-      if (cancelled) return;
-
-      if (docsRes?.documents) {
+    void fetchEventDocuments(selected.event_id).then((docsRes) => {
+      if (!cancelled && docsRes?.documents) {
         setRemoteDocsMap((prev) => ({ ...prev, [selected.event_id]: docsRes.documents }));
       }
-      if (checkRes.status === "READY") {
-        setPreScreenMap((prev) => ({ ...prev, [String(selected.event_id)]: checkRes.result }));
-        setDocCheckState("READY");
-      } else if (checkRes.status === "NO_DOCUMENTS") {
-        setDocCheckState("NO_DOCUMENTS");
-      } else if (checkRes.status === "PROCESSING") {
-        setDocCheckState("PROCESSING");
-      } else {
-        setDocCheckError(checkRes.error);
-        setDocCheckState("ERROR");
-      }
-    })();
-
+    });
     return () => {
       cancelled = true;
     };
@@ -1053,17 +1022,10 @@ function ProposalApprovalsView({
     }
   };
 
-  // DETAIL INSPECTION MODE
   if (selected) {
     const decoded = decodeProposalDescription(selected.description);
     const triage = getEffectivePriorityTier(selected, triageMap);
-    const preScreen =
-      preScreenMap[String(selected.event_id)] ||
-      selected.ai_prescreen_result ||
-      decoded.preScreen ||
-      null;
-    const auditStatus = preScreen ? deriveAuditStatus(preScreen) : null;
-    const defects = preScreen ? extractDefectItems(preScreen) : [];
+    const preScreen = selected.ai_prescreen_result || decoded.preScreen || null;
     const remoteDocs = remoteDocsMap[selected.event_id] || [];
     const carriedFiles = decoded.files || [];
     const routing = getEventBudgetDeclaration(selected);
@@ -1085,13 +1047,12 @@ function ProposalApprovalsView({
           <div className="d-flex flex-wrap align-items-center gap-2">
             <StatusBadge status={selected.status} />
             <PriorityBadge tier={triage.priorityTier} complexity={triage.complexityScore} />
-            <span className="badge bg-light text-secondary border">
+            <span className="cs-status-tag cs-status-muted">
               {routing === "with_budget" ? "With-Budget" : "No-Budget"}
             </span>
           </div>
         </div>
 
-        {/* Title & Rationale Card */}
         <div className="card">
           <div className="card-body">
             <h2 className="h4 fw-semibold mb-1">{selected.title}</h2>
@@ -1102,7 +1063,6 @@ function ProposalApprovalsView({
           </div>
         </div>
 
-        {/* Hairline Logistics Strip */}
         <div className="cs-metric-strip" aria-label="Proposal logistics">
           <div className="cs-metric-cell">
             <div className="cs-metric-label">Date</div>
@@ -1127,234 +1087,84 @@ function ProposalApprovalsView({
           </div>
         </div>
 
-        {/* Document Verification & Executive Summary Card */}
         <div className="card">
           <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <h3 className="h6 card-title mb-0 fw-semibold">
-              Document Verification &amp; Executive Summary
-            </h3>
-            {docCheckState === "PROCESSING" ? (
-              <span className="badge bg-primary">
-                <span className="spinner-border spinner-border-sm me-1" /> Verifying...
-              </span>
-            ) : auditStatus === "COMPLETE" ? (
-              <span className="badge bg-success">Complete &amp; Verified</span>
-            ) : auditStatus === "DEFECTIVE" ? (
-              <span className="badge bg-danger">Defects Found</span>
-            ) : null}
+            <h3 className="h6 card-title mb-0 fw-semibold">Executive Summary</h3>
+            <span className="small text-muted">Proposal #{selected.event_id}</span>
           </div>
 
           <div className="card-body d-flex flex-column gap-3 small">
-            {(carriedFiles.length > 0 || remoteDocs.length > 0 || selected.document_path) && (
-              <div>
-                <div className="fw-semibold text-muted mb-2">Attached Proposal Documents</div>
-                <div className="list-group">
-                  {carriedFiles.map((att, idx) => (
-                    <div
-                      key={`c-${idx}-${att.name}`}
-                      className="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2"
-                    >
-                      <span className="text-truncate">
-                        <i className="bi bi-paperclip me-2 text-primary" />
-                        {att.name}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const url = carriedAttachmentToBlobUrl(att);
-                          if (url) window.open(url, "_blank", "noopener,noreferrer");
-                        }}
-                        className="btn btn-sm btn-outline-primary flex-shrink-0"
-                      >
-                        View PDF <i className="bi bi-box-arrow-up-right ms-1" />
-                      </button>
-                    </div>
-                  ))}
-                  {carriedFiles.length === 0 &&
-                    remoteDocs.map((doc) => (
-                      <div
-                        key={`${doc.index}-${doc.filename}`}
-                        className="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2"
-                      >
-                        <span className="text-truncate">
-                          <i className="bi bi-paperclip me-2 text-primary" />
-                          {doc.filename}
-                        </span>
-                        <a
-                          href={doc.downloadUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="btn btn-sm btn-outline-primary flex-shrink-0"
-                        >
-                          View PDF <i className="bi bi-box-arrow-up-right ms-1" />
-                        </a>
-                      </div>
-                    ))}
-                </div>
-              </div>
-            )}
-
-            {docCheckState === "NO_DOCUMENTS" && !preScreen && (
-              <div className="alert alert-warning mb-0">
-                <div className="fw-semibold">
-                  <i className="bi bi-exclamation-triangle me-2" aria-hidden="true" />
-                  No proposal documents were attached to this submission.
-                </div>
-                <div className="mt-1">
-                  Request revisions from the facilitator to attach the signed Activity Proposal Form
-                  and required venue waivers.
-                </div>
-              </div>
-            )}
-
-            {docCheckState === "ERROR" && docCheckError && (
-              <div role="alert" className="alert alert-danger mb-0">
-                {docCheckError}
-              </div>
-            )}
-
-            {docCheckState === "PROCESSING" && !preScreen && (
-              <div className="d-flex align-items-center gap-2 text-muted p-3 bg-light rounded border">
-                <span className="spinner-border spinner-border-sm text-primary" />
-                <span>Verifying attached clearance forms, offline adviser signature, and metadata...</span>
-              </div>
-            )}
-
-            {preScreen && (
-              <div className="d-flex flex-column gap-3">
-                {preScreen.eventSummary && (
-                  <div className="bg-light border rounded p-3">
-                    <div className="fw-semibold mb-1">{preScreen.eventSummary.headline}</div>
-                    <p className="text-muted mb-2">{preScreen.eventSummary.overview}</p>
-                    {preScreen.eventSummary.keyHighlights?.length > 0 && (
-                      <ul className="ps-3 mb-0 text-muted">
-                        {preScreen.eventSummary.keyHighlights.map((pt, i) => (
-                          <li key={i}>{pt}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                )}
-
-                <div
-                  className={`alert ${
-                    auditStatus === "COMPLETE" ? "alert-success" : "alert-danger"
-                  } mb-0`}
-                >
-                  <div className="d-flex flex-wrap justify-content-between gap-2 fw-semibold mb-1">
-                    <span>
-                      {auditStatus === "COMPLETE"
-                        ? "Complete & Verified — Ready for Human Endorsement"
-                        : "Defective Submission — Missing Items or Discrepancies"}
-                    </span>
-                    <span className="font-monospace">
-                      Completeness: {preScreen.completenessScore}/100
-                    </span>
-                  </div>
-                  <div>{preScreen.verdictMessage || preScreen.reviewerSummary}</div>
-                </div>
-
-                {defects.length > 0 && (
-                  <ul className="list-group">
-                    {defects.map((d, idx) => (
-                      <li key={idx} className="list-group-item d-flex align-items-start gap-2">
-                        <span className="badge bg-danger flex-shrink-0">{d.category}</span>
-                        <span>{d.detail}</span>
-                      </li>
+            {preScreen?.eventSummary ? (
+              <>
+                <div className="fw-semibold text-heading">{preScreen.eventSummary.headline}</div>
+                <p className="text-body mb-0" style={{ lineHeight: 1.6 }}>
+                  {preScreen.eventSummary.overview}
+                </p>
+                {preScreen.eventSummary.keyHighlights?.length > 0 && (
+                  <ul className="ps-3 mb-0 text-muted d-flex flex-column gap-1">
+                    {preScreen.eventSummary.keyHighlights.map((pt, i) => (
+                      <li key={i}>{pt}</li>
                     ))}
                   </ul>
                 )}
+              </>
+            ) : (
+              <p className="text-body mb-0" style={{ lineHeight: 1.6 }}>
+                {decoded.cleanDescription ||
+                  `${selected.organization || "Student Organization"} proposes "${
+                    selected.title
+                  }" on ${formatEventDateDisplay(selected.event_date)} (${
+                    selected.start_time || "--"
+                  } – ${selected.end_time || "--"}) at ${selected.venue || "TBD"}.`}
+              </p>
+            )}
 
-                <div className="border rounded p-3 bg-light">
-                  <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
-                    <span className="fw-semibold">
-                      <i className="bi bi-pen me-1 text-primary" /> Signature Verification
-                    </span>
-                    <span
-                      className={`badge ${
-                        preScreen.signatureCheck.signaturesDetected &&
-                        preScreen.signatureCheck.missingSignatureLines.length === 0
-                          ? "bg-success"
-                          : "bg-danger"
-                      }`}
-                    >
-                      {preScreen.signatureCheck.signaturesDetected
-                        ? preScreen.signatureCheck.missingSignatureLines.length > 0
-                          ? "Partially Signed"
-                          : "Signatures Detected"
-                        : "No Signatures Detected"}
-                    </span>
-                  </div>
-                  {preScreen.signatureCheck.visualNotes && (
-                    <div className="text-muted">{preScreen.signatureCheck.visualNotes}</div>
-                  )}
+            {preScreen?.eventSummary &&
+              decoded.cleanDescription &&
+              decoded.cleanDescription !== preScreen.eventSummary.overview && (
+                <div className="pt-3 border-top">
+                  <div className="fw-semibold text-muted mb-1">Proposal Notes</div>
+                  <p className="text-secondary mb-0" style={{ lineHeight: 1.55 }}>
+                    {decoded.cleanDescription}
+                  </p>
                 </div>
+              )}
 
-                {preScreen.checklistEvaluation.length > 0 && (
-                  <div className="row g-2">
-                    {preScreen.checklistEvaluation.map((row, idx) => (
-                      <div className="col-md-6" key={idx}>
-                        <div className="border rounded p-3 bg-white h-100">
-                          <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
-                            <span className="fw-medium">{row.requirement}</span>
-                            <span
-                              className={`badge ${row.met ? "bg-success" : "bg-danger"}`}
-                            >
-                              {row.met ? "Met" : "Missing"}
-                            </span>
-                          </div>
-                          <div className="text-muted" style={{ fontSize: "0.75rem" }}>
-                            {row.evidence}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+            {(selected.external_registration_link || selected.registration_link) && (
+              <div className="pt-3 border-top d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-muted me-2">Registration Link:</span>
+                  <a
+                    href={selected.external_registration_link || selected.registration_link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-break"
+                  >
+                    {selected.external_registration_link || selected.registration_link}
+                  </a>
+                </div>
+                <a
+                  href={selected.external_registration_link || selected.registration_link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-sm btn-outline-primary flex-shrink-0"
+                >
+                  Open Link
+                </a>
               </div>
             )}
           </div>
         </div>
 
-        {/* Description & Registration Link */}
-        <div className="row g-4">
-          <div className="col-lg-7">
-            <div className="card h-100">
-              <div className="card-header">
-                <h3 className="h6 card-title mb-0">Proposal Description</h3>
-              </div>
-              <div className="card-body small text-body">
-                {decoded.cleanDescription || "No description provided."}
-              </div>
-            </div>
-          </div>
-          <div className="col-lg-5">
-            <div className="card h-100">
-              <div className="card-header">
-                <h3 className="h6 card-title mb-0">Registration Link</h3>
-              </div>
-              <div className="card-body d-flex align-items-center justify-content-between gap-2 small">
-                <span className="text-truncate text-muted">
-                  {selected.external_registration_link ||
-                    selected.registration_link ||
-                    "No external registration link provided"}
-                </span>
-                {(selected.external_registration_link || selected.registration_link) && (
-                  <a
-                    href={selected.external_registration_link || selected.registration_link}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn btn-sm btn-outline-primary flex-shrink-0"
-                  >
-                    Open <i className="bi bi-box-arrow-up-right ms-1" />
-                  </a>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+        <ProposalDocumentPreview
+          carriedFiles={carriedFiles}
+          remoteDocs={remoteDocs}
+          documentBucket={selected.document_bucket}
+          documentPath={selected.document_path}
+          waiverPath={selected.waiver_path}
+          title="Proposal Files Preview"
+        />
 
-        {/* RA 8792 Endorsement Seal when Approved */}
         {(normalizedStatus(selected.status) === "approved" ||
           normalizedStatus(selected.status) === "completed") && (
           <div className="alert alert-success d-flex flex-column gap-2 mb-0 small">
@@ -1362,7 +1172,7 @@ function ProposalApprovalsView({
               <span className="fw-semibold">
                 <i className="bi bi-shield-check me-1" /> Institutional Clearance Endorsement
               </span>
-              <span className="badge bg-success">RA 8792 Signed</span>
+              <span className="cs-status-tag cs-status-approved">RA 8792 Signed</span>
             </div>
             {selected.clearance_hash && (
               <div className="font-monospace bg-white border border-success-subtle rounded p-2 text-break text-body">
@@ -1378,7 +1188,6 @@ function ProposalApprovalsView({
           </div>
         )}
 
-        {/* Sticky Human Decision Bar */}
         {normalizedStatus(selected.status) === "pending" && (
           <div className="card metis-sticky-actions">
             <div className="card-body py-3 d-flex flex-wrap justify-content-end gap-2">
@@ -1393,12 +1202,7 @@ function ProposalApprovalsView({
               <button
                 type="button"
                 disabled={actionLoading}
-                onClick={() => {
-                  if (preScreen && auditStatus === "DEFECTIVE" && !revisionRemarks.trim()) {
-                    setRevisionRemarks(formatDefectsForRevisionNote(preScreen));
-                  }
-                  setShowRevisionModal(true);
-                }}
+                onClick={() => setShowRevisionModal(true)}
                 className="btn btn-outline-warning text-dark"
               >
                 Request Revision
@@ -2545,11 +2349,10 @@ function EventReportsView({
         </div>
       )}
 
-      {/* Event Turnout Table */}
       <div className="card">
         <div className="card-header d-flex justify-content-between align-items-center">
-          <h2 className="h5 card-title mb-0">Event Turnout Ledger</h2>
-          <span className="small text-muted">{rows.length} events</span>
+          <h2 className="h5 card-title mb-0">Event Turnout Record</h2>
+          <span className="small text-muted tabular-nums">{rows.length} events</span>
         </div>
         <div className="card-body p-0">
           {loading && rows.length === 0 ? (

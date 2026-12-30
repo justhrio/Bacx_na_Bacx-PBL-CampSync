@@ -4,6 +4,7 @@ import multer from "multer";
 import { env } from "./config/env.js";
 import { GEMINI_MODEL } from "./config/gemini.js";
 import { getSupabaseAdmin } from "./config/supabase.js";
+import accountRoutes from "./routes/accountRoutes.js";
 import aiRoutes from "./routes/aiRoutes.js";
 import emailRoutes from "./routes/emailRoutes.js";
 import { getEmailProviderStatus } from "./services/emailService.js";
@@ -62,6 +63,10 @@ app.get("/", (_req: Request, res: Response) => {
       "GET /api/email/recipients",
       "POST /api/email/recipients",
       "GET /api/email/dispatches",
+      "GET /api/accounts",
+      "POST /api/accounts",
+      "PATCH /api/accounts/:userId",
+      "DELETE /api/accounts/:userId",
     ],
   });
 });
@@ -82,6 +87,7 @@ app.get("/api/health", (_req: Request, res: Response) => {
 
 app.use("/api/ai", aiRoutes);
 app.use("/api/email", emailRoutes);
+app.use("/api/accounts", accountRoutes);
 
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof multer.MulterError) {

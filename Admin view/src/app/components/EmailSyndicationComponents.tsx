@@ -665,69 +665,42 @@ export function InstitutionalMailingListView({
         </div>
       )}
 
-      {/* Single Clean Full-Width Workspace Card (Resend / Postmark Pattern) */}
       <div className="card">
-        {/* Top Tab & Action Bar */}
-        <div className="card-header d-flex flex-wrap align-items-center justify-content-between gap-3">
-          <ul className="nav nav-pills nav-fill flex-grow-0 gap-1" role="tablist">
-            <li className="nav-item" role="presentation">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "aliases"}
-                onClick={() => setActiveTab("aliases")}
-                className={`nav-link py-1 px-3 small fw-medium ${
-                  activeTab === "aliases" ? "active" : "text-secondary"
-                }`}
-              >
-                Distribution Lists
-                <span
-                  className={`badge rounded-pill ms-2 tabular-nums ${
-                    activeTab === "aliases" ? "bg-white text-primary" : "bg-label-secondary"
-                  }`}
-                >
-                  {recipients.length}
-                </span>
-              </button>
-            </li>
-            <li className="nav-item" role="presentation">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "log"}
-                onClick={() => setActiveTab("log")}
-                className={`nav-link py-1 px-3 small fw-medium ${
-                  activeTab === "log" ? "active" : "text-secondary"
-                }`}
-              >
-                Dispatch Log
-                <span
-                  className={`badge rounded-pill ms-2 tabular-nums ${
-                    activeTab === "log" ? "bg-white text-primary" : "bg-label-secondary"
-                  }`}
-                >
-                  {dispatches.length}
-                </span>
-              </button>
-            </li>
-          </ul>
+        <div className="px-3 px-md-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <div className="cs-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "aliases"}
+              onClick={() => setActiveTab("aliases")}
+              className={`cs-tab-btn${activeTab === "aliases" ? " active" : ""}`}
+            >
+              <span>Distribution Lists</span>
+              <span className="cs-tab-count">{recipients.length}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "log"}
+              onClick={() => setActiveTab("log")}
+              className={`cs-tab-btn${activeTab === "log" ? " active" : ""}`}
+            >
+              <span>Dispatch Log</span>
+              <span className="cs-tab-count">{dispatches.length}</span>
+            </button>
+          </div>
 
-          <div className="d-flex flex-wrap align-items-center gap-2">
+          <div className="d-flex flex-wrap align-items-center gap-2 py-2">
             {emailProvider && (
               <span
                 title={emailProvider.detail}
-                className="d-inline-flex align-items-center gap-2 small text-muted px-2 py-1 rounded bg-light border"
+                className={`cs-status-tag ${
+                  emailProvider.configured ? "cs-status-approved" : "cs-status-revision"
+                }`}
               >
-                <span
-                  className={`cs-status-dot ${
-                    emailProvider.configured ? "bg-success" : "bg-warning"
-                  }`}
-                />
-                <span>
-                  {emailProvider.configured
-                    ? `Live ${emailProvider.provider.toUpperCase()}`
-                    : "Sandbox Relay"}
-                </span>
+                {emailProvider.configured
+                  ? `Live ${emailProvider.provider.toUpperCase()}`
+                  : "Sandbox Relay"}
               </span>
             )}
 
@@ -840,15 +813,10 @@ export function InstitutionalMailingListView({
                           <td className="small text-muted">{rec.department}</td>
                           <td>
                             <span
-                              className={`badge d-inline-flex align-items-center gap-1 ${
-                                rec.is_active ? "bg-label-success" : "bg-label-secondary"
+                              className={`cs-status-tag ${
+                                rec.is_active ? "cs-status-approved" : "cs-status-muted"
                               }`}
                             >
-                              <span
-                                className={`cs-status-dot ${
-                                  rec.is_active ? "bg-success" : "bg-secondary"
-                                }`}
-                              />
                               {rec.is_active ? "Active" : "Paused"}
                             </span>
                           </td>
@@ -935,28 +903,23 @@ export function InstitutionalMailingListView({
                           </td>
                           <td>
                             <span
-                              className={`badge d-inline-flex align-items-center gap-1 ${
+                              className={`cs-status-tag ${
                                 d.status === "SENT"
                                   ? isSandbox
-                                    ? "bg-label-warning"
-                                    : "bg-label-success"
+                                    ? "cs-status-revision"
+                                    : "cs-status-approved"
                                   : d.status === "FAILED"
-                                  ? "bg-label-danger"
-                                  : "bg-label-primary"
+                                  ? "cs-status-rejected"
+                                  : "cs-status-pending"
                               }`}
                             >
-                              <span
-                                className={`cs-status-dot ${
-                                  d.status === "SENT"
-                                    ? isSandbox
-                                      ? "bg-warning"
-                                      : "bg-success"
-                                    : d.status === "FAILED"
-                                    ? "bg-danger"
-                                    : "bg-primary"
-                                }`}
-                              />
-                              {d.status === "SENT" && isSandbox ? "Sandbox" : d.status}
+                              {d.status === "SENT"
+                                ? isSandbox
+                                  ? "Sandbox"
+                                  : "Sent"
+                                : d.status === "FAILED"
+                                ? "Failed"
+                                : "Sending"}
                             </span>
                           </td>
                           <td className="small text-muted text-nowrap tabular-nums">

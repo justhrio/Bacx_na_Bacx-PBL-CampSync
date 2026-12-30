@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { Fragment, useState, useEffect, useMemo } from "react";
 import type { ApexOptions } from "apexcharts";
 import { supabase } from "../lib/supabase";
 import {
@@ -11,10 +11,7 @@ import {
 import {
   aiLocalCache,
   analyzeAiSurveyFeedback,
-  deriveAuditStatus,
-  extractDefectItems,
   fetchEventDocuments,
-  formatDefectsForRevisionNote,
   generateAiSurvey,
   runBatchProposalTriage,
   type CachedPublishedSurveyMeta,
@@ -23,24 +20,23 @@ import {
   type GeneratedQuestionType,
   type GeneratedSurveyResult,
   type InstitutionalRecipientRecord,
-  type PreScreenResult,
   type RecipientRole,
   type StoredEventDocumentMeta,
   type SurveyDiagnosticsResult,
   type TriageResult,
 } from "../lib/aiClient";
-import {
-  carriedAttachmentToBlobUrl,
-  decodeProposalDescription,
-} from "../lib/proposalAttachments";
+import { decodeProposalDescription } from "../lib/proposalAttachments";
 import {
   addInstitutionalDistributionEmail,
   approveEventProposal,
   buildPublicSurveyUrl,
+  createManagedAccount,
+  deleteManagedAccount,
+  downloadEventReportsCsv,
   fetchAnnouncementsDesc,
-  fetchFacilitatorRegistry,
   fetchLiveEmailDispatches,
   fetchLiveEventReports,
+  fetchManagedAccounts,
   filterFacilitatorRegistry,
   formatEventDateDisplay,
   getEffectivePriorityTier,
@@ -50,21 +46,23 @@ import {
   rejectEventProposal,
   removeInstitutionalDistributionEmail,
   requestProposalRevision,
-  resolveOrRunProposalDocumentCheck,
   saveAndPublishEventSurvey,
   sortProposalsByPriority,
   toggleEventSurveyActiveStatus,
   toggleInstitutionalDistributionEmail,
   triggerApprovedEventEmailPush,
+  updateManagedAccount,
   type AnnouncementItem,
   type EventRecord,
   type EventReportsBundle,
   type FacilitatorAccount,
+  type ManagedRoleId,
 } from "../lib/portalData";
 import { MetisLogin, type MetisLoginCredentials } from "./components/MetisLogin";
 import { MetisShell, type MetisNavItem } from "./components/MetisShell";
 import { MetisApexChart } from "./components/MetisApexChart";
 import { PublicSurveyPage } from "./components/PublicSurveyPage";
+import { ProposalDocumentPreview } from "./components/ProposalDocumentPreview";
 import {
   EmailPreviewModal,
   EmailSyndicationStatusCard,
@@ -97,29 +95,48 @@ function StatusBadge({ status }: { status?: string }) {
   const s = normalizedStatus(status);
   const cls =
     s === "approved" || s === "completed"
-      ? "bg-label-success"
+      ? "cs-status-approved"
       : s === "needs_revision" || s === "revision"
-      ? "bg-label-warning"
+      ? "cs-status-revision"
       : s === "rejected"
-      ? "bg-label-danger"
-      : "bg-label-primary";
-  const label = s === "needs_revision" || s === "revision" ? "Needs Revision" : s;
-  return <span className={`badge text-capitalize ${cls}`}>{label}</span>;
+      ? "cs-status-rejected"
+      : "cs-status-pending";
+  const label =
+    s === "needs_revision" || s === "revision"
+      ? "Needs Revision"
+      : s === "approved"
+      ? "Approved"
+      : s === "completed"
+      ? "Completed"
+      : s === "rejected"
+      ? "Rejected"
+      : "Pending";
+  return <span className={`cs-status-tag ${cls}`}>{label}</span>;
 }
 
 function PriorityBadge({ tier, complexity }: { tier: "P1" | "P2" | "P3"; complexity?: number }) {
   const cls =
     tier === "P1"
-      ? "bg-label-danger"
+      ? "cs-status-rejected"
       : tier === "P2"
-      ? "bg-label-warning"
-      : "bg-label-secondary";
+      ? "cs-status-revision"
+      : "cs-status-muted";
   return (
-    <span className={`badge ${cls}`}>
+    <span className={`cs-status-tag tabular-nums ${cls}`}>
       {tier}
       {complexity !== undefined ? ` · C${complexity}` : ""}
     </span>
   );
+}
+
+function RoleTag({ roleId, roleLabel }: { roleId: ManagedRoleId; roleLabel: string }) {
+  const cls =
+    roleId === 2
+      ? "cs-status-pending"
+      : roleId === 3
+      ? "cs-status-info"
+      : "cs-status-muted";
+  return <span className={`cs-status-tag ${cls}`}>{roleLabel}</span>;
 }
 
 function getLeadTimeText(dateStr?: string): string {
@@ -130,13 +147,6 @@ function getLeadTimeText(dateStr?: string): string {
   if (days === 0) return "Today";
   if (days === 1) return "Tomorrow";
   return `In ${days} days`;
-}
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "FA";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
 // ============================================================================
@@ -234,7 +244,7 @@ export function CoordinatorInterface({
   const [annError, setAnnError] = useState("");
   const [annSuccess, setAnnSuccess] = useState("");
 
-  // Approvals UC-04 state (fresh Metis table + detail inspection)
+  // Approvals state
   const [reviewFilter, setReviewFilter] = useState<"PENDING" | "ALL">("PENDING");
   const [tierFilter, setTierFilter] = useState<"ALL" | "P1" | "P2" | "P3">("ALL");
   const [inspectingEventId, setInspectingEventId] = useState<number | null>(null);
@@ -243,18 +253,32 @@ export function CoordinatorInterface({
   );
   const [triageLoading, setTriageLoading] = useState(false);
   const [triageError, setTriageError] = useState("");
-  const [preScreenMap, setPreScreenMap] = useState<Record<string, PreScreenResult>>(() =>
-    aiLocalCache.getPreScreens()
-  );
   const [remoteDocsMap, setRemoteDocsMap] = useState<Record<number, StoredEventDocumentMeta[]>>({});
-  const [docCheckState, setDocCheckState] = useState<
-    "IDLE" | "PROCESSING" | "READY" | "NO_DOCUMENTS" | "ERROR"
-  >("IDLE");
-  const [docCheckError, setDocCheckError] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState("");
   const [showRevisionModal, setShowRevisionModal] = useState(false);
   const [revisionFeedback, setRevisionFeedback] = useState("");
+
+  // Account management state
+  const [accountRoleFilter, setAccountRoleFilter] = useState<"all" | "1" | "2" | "3">("all");
+  const [accountDrawerOpen, setAccountDrawerOpen] = useState(false);
+  const [editingAccount, setEditingAccount] = useState<FacilitatorAccount | null>(null);
+  const [acctFullName, setAcctFullName] = useState("");
+  const [acctEmail, setAcctEmail] = useState("");
+  const [acctOrg, setAcctOrg] = useState("");
+  const [acctRoleId, setAcctRoleId] = useState<ManagedRoleId>(1);
+  const [acctPassword, setAcctPassword] = useState("");
+  const [acctSaving, setAcctSaving] = useState(false);
+  const [acctFormError, setAcctFormError] = useState("");
+  const [acctNotice, setAcctNotice] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState<FacilitatorAccount | null>(null);
+  const [acctDeleting, setAcctDeleting] = useState(false);
+  const [acctDeleteError, setAcctDeleteError] = useState("");
+
+  // Engagement record table controls
+  const [engagementStatusFilter, setEngagementStatusFilter] = useState<string>("all");
+  const [engagementSortBy, setEngagementSortBy] = useState<"date" | "reach" | "rate">("date");
+  const [expandedRecordEventId, setExpandedRecordEventId] = useState<number | null>(null);
 
   // Surveys UC-05 + UC-07 + UC-08 state
   const [surveyTargetEventId, setSurveyTargetEventId] = useState<number>(0);
@@ -297,7 +321,7 @@ export function CoordinatorInterface({
       ] = await Promise.all([
         supabase.from("events").select("*").order("event_id", { ascending: false }),
         fetchAnnouncementsDesc(),
-        fetchFacilitatorRegistry(),
+        fetchManagedAccounts(),
         loadInstitutionalMailingList(),
         fetchLiveEmailDispatches(),
         fetchLiveEventReports(),
@@ -476,45 +500,15 @@ export function CoordinatorInterface({
     };
   }, [pendingReviewEvents.length]);
 
-  // Auto-run document check when inspecting a proposal (UC-04)
+  // Fetch stored proposal files when inspecting a proposal
   useEffect(() => {
-    if (activeNav !== "approvals" || !selectedEvent) {
-      setDocCheckState("IDLE");
-      return;
-    }
+    if (activeNav !== "approvals" || !selectedEvent) return;
     let cancelled = false;
-    setDocCheckError("");
-    setDocCheckState("PROCESSING");
-
-    void (async () => {
-      const [checkRes, docsRes] = await Promise.all([
-        resolveOrRunProposalDocumentCheck(
-          selectedEvent,
-          preScreenMap[String(selectedEvent.event_id)]
-        ),
-        fetchEventDocuments(selectedEvent.event_id),
-      ]);
-      if (cancelled) return;
-
-      if (docsRes?.documents) {
+    void fetchEventDocuments(selectedEvent.event_id).then((docsRes) => {
+      if (!cancelled && docsRes?.documents) {
         setRemoteDocsMap((prev) => ({ ...prev, [selectedEvent.event_id]: docsRes.documents }));
       }
-      if (checkRes.status === "READY") {
-        setPreScreenMap((prev) => ({
-          ...prev,
-          [String(selectedEvent.event_id)]: checkRes.result,
-        }));
-        setDocCheckState("READY");
-      } else if (checkRes.status === "NO_DOCUMENTS") {
-        setDocCheckState("NO_DOCUMENTS");
-      } else if (checkRes.status === "PROCESSING") {
-        setDocCheckState("PROCESSING");
-      } else {
-        setDocCheckError(checkRes.error);
-        setDocCheckState("ERROR");
-      }
-    })();
-
+    });
     return () => {
       cancelled = true;
     };
@@ -871,22 +865,130 @@ export function CoordinatorInterface({
     }
   };
 
-  const filteredFacilitators = useMemo(
-    () => filterFacilitatorRegistry(facilitatorAccounts, globalSearch),
-    [facilitatorAccounts, globalSearch]
-  );
+  const openCreateAccountDrawer = () => {
+    setEditingAccount(null);
+    setAcctFullName("");
+    setAcctEmail("");
+    setAcctOrg("");
+    setAcctRoleId(1);
+    setAcctPassword("");
+    setAcctFormError("");
+    setAccountDrawerOpen(true);
+  };
+
+  const openEditAccountDrawer = (acc: FacilitatorAccount) => {
+    setEditingAccount(acc);
+    setAcctFullName(acc.full_name);
+    setAcctEmail(acc.email);
+    setAcctOrg(acc.organization);
+    setAcctRoleId(acc.role_id);
+    setAcctPassword("");
+    setAcctFormError("");
+    setAccountDrawerOpen(true);
+  };
+
+  const handleSaveAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAcctFormError("");
+    setAcctNotice("");
+    setAcctSaving(true);
+    try {
+      if (editingAccount) {
+        await updateManagedAccount(editingAccount.user_id, {
+          full_name: acctFullName,
+          email: acctEmail,
+          organization: acctOrg,
+          role_id: acctRoleId,
+          password: acctPassword || undefined,
+        });
+        setAcctNotice(`Updated account for ${acctFullName.trim()}.`);
+      } else {
+        await createManagedAccount({
+          full_name: acctFullName,
+          email: acctEmail,
+          organization: acctOrg,
+          role_id: acctRoleId,
+          password: acctPassword,
+        });
+        setAcctNotice(`Created school-issued account for ${acctFullName.trim()}.`);
+      }
+      setAccountDrawerOpen(false);
+      await fetchAllData();
+    } catch (err) {
+      setAcctFormError(err instanceof Error ? err.message : "Could not save account changes.");
+    } finally {
+      setAcctSaving(false);
+    }
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    if (!deletingAccount) return;
+    setAcctDeleteError("");
+    setAcctDeleting(true);
+    try {
+      await deleteManagedAccount(deletingAccount.user_id);
+      const removedName = deletingAccount.full_name;
+      setDeletingAccount(null);
+      setAcctNotice(`Deleted account for ${removedName}.`);
+      await fetchAllData();
+    } catch (err) {
+      setAcctDeleteError(err instanceof Error ? err.message : "Could not delete account.");
+    } finally {
+      setAcctDeleting(false);
+    }
+  };
+
+  const filteredFacilitators = useMemo(() => {
+    const bySearch = filterFacilitatorRegistry(facilitatorAccounts, globalSearch);
+    if (accountRoleFilter === "all") return bySearch;
+    const targetRoleId = Number(accountRoleFilter);
+    return bySearch.filter((acc) => acc.role_id === targetRoleId);
+  }, [facilitatorAccounts, globalSearch, accountRoleFilter]);
 
   const engagementRows = useMemo(() => {
     const rows = reportsBundle?.rows || [];
     const q = globalSearch.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter(
-      (r) =>
+    const filtered = rows.filter((r) => {
+      if (engagementStatusFilter !== "all") {
+        const st = normalizedStatus(r.status);
+        if (engagementStatusFilter === "approved" && st !== "approved" && st !== "completed") {
+          return false;
+        }
+        if (
+          engagementStatusFilter === "revision" &&
+          st !== "needs_revision" &&
+          st !== "revision"
+        ) {
+          return false;
+        }
+        if (
+          engagementStatusFilter !== "approved" &&
+          engagementStatusFilter !== "revision" &&
+          st !== engagementStatusFilter
+        ) {
+          return false;
+        }
+      }
+      if (!q) return true;
+      return (
         r.title.toLowerCase().includes(q) ||
         r.organization.toLowerCase().includes(q) ||
         r.status.toLowerCase().includes(q)
-    );
-  }, [reportsBundle, globalSearch]);
+      );
+    });
+
+    return [...filtered].sort((a, b) => {
+      if (engagementSortBy === "reach") {
+        const reachA = Math.max(a.dispatchedRecipients, a.targetAttendees, a.responsesCount);
+        const reachB = Math.max(b.dispatchedRecipients, b.targetAttendees, b.responsesCount);
+        return reachB - reachA;
+      }
+      if (engagementSortBy === "rate") {
+        return b.participationRate - a.participationRate;
+      }
+      return new Date(b.eventDate || 0).getTime() - new Date(a.eventDate || 0).getTime();
+    });
+  }, [reportsBundle, globalSearch, engagementStatusFilter, engagementSortBy]);
 
   // ApexCharts Options (100% live DB data)
   const homeOverviewChartOptions: ApexOptions = useMemo(() => {
@@ -1022,7 +1124,7 @@ export function CoordinatorInterface({
     },
     accounts: {
       title: "Account Management",
-      subtitle: "School-issued organization facilitator directory",
+      subtitle: "Manage school-issued portal accounts, roles, and organization assignments",
     },
     engagement: {
       title: "Engagement Analytics",
@@ -1050,13 +1152,8 @@ export function CoordinatorInterface({
     ? getEffectivePriorityTier(selectedEvent, triageMap)
     : null;
   const selectedPreScreen = selectedEvent
-    ? preScreenMap[String(selectedEvent.event_id)] ||
-      selectedEvent.ai_prescreen_result ||
-      selectedDecoded?.preScreen ||
-      null
+    ? selectedEvent.ai_prescreen_result || selectedDecoded?.preScreen || null
     : null;
-  const selectedAuditStatus = selectedPreScreen ? deriveAuditStatus(selectedPreScreen) : null;
-  const selectedDefects = selectedPreScreen ? extractDefectItems(selectedPreScreen) : [];
   const selectedRemoteDocs = selectedEvent ? remoteDocsMap[selectedEvent.event_id] || [] : [];
   const selectedCarriedFiles = selectedDecoded?.files || [];
   const selectedRouting = selectedEvent ? getEventBudgetDeclaration(selectedEvent) : "no_budget";
@@ -1134,7 +1231,6 @@ export function CoordinatorInterface({
         </div>
       )}
 
-      {/* ── TAB 1: HOME (SNEAT DASHBOARD + APEXCHARTS + UC-06) ── */}
       {activeNav === "home" && (
         <div className="d-flex flex-column gap-4">
           {/* Authentic Sneat 8/4 Overview Row */}
@@ -1417,7 +1513,6 @@ export function CoordinatorInterface({
         </div>
       )}
 
-      {/* ── TAB 2: PENDING APPROVALS (METIS ORDERS.HTML TABLE + FULL DETAIL VIEW) ── */}
       {activeNav === "approvals" &&
         (selectedEvent ? (
           <div className="d-flex flex-column gap-4">
@@ -1508,269 +1603,98 @@ export function CoordinatorInterface({
               </div>
             </div>
 
-            {/* Document Verification & Executive Summary */}
             <div className="card">
               <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <h3 className="h6 card-title mb-0 fw-semibold">
-                  Document Verification &amp; Executive Summary
-                </h3>
-                {docCheckState === "PROCESSING" ? (
-                  <span className="badge bg-primary">
-                    <span className="spinner-border spinner-border-sm me-1" /> Verifying...
-                  </span>
-                ) : selectedAuditStatus === "COMPLETE" ? (
-                  <span className="badge bg-success">Complete &amp; Verified</span>
-                ) : selectedAuditStatus === "DEFECTIVE" ? (
-                  <span className="badge bg-danger">Defects Found</span>
-                ) : null}
+                <h3 className="h6 card-title mb-0 fw-semibold">Executive Summary</h3>
+                <span className="small text-muted">
+                  Proposal #{selectedEvent.event_id}
+                </span>
               </div>
 
               <div className="card-body d-flex flex-column gap-3 small">
-                {(selectedCarriedFiles.length > 0 ||
-                  selectedRemoteDocs.length > 0 ||
-                  selectedEvent.document_path) && (
-                  <div>
-                    <div className="fw-semibold text-muted mb-2">Submitted Documents</div>
-                    <div className="list-group">
-                      {selectedCarriedFiles.map((att, idx) => (
-                        <div
-                          key={`c-${idx}-${att.name}`}
-                          className="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2"
-                        >
-                          <span className="text-truncate">
-                            <i className="bi bi-paperclip me-2 text-primary" />
-                            {att.name}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const url = carriedAttachmentToBlobUrl(att);
-                              if (url) window.open(url, "_blank", "noopener,noreferrer");
-                            }}
-                            className="btn btn-sm btn-outline-primary flex-shrink-0"
-                          >
-                            View PDF <i className="bi bi-box-arrow-up-right ms-1" />
-                          </button>
-                        </div>
-                      ))}
-                      {selectedCarriedFiles.length === 0 &&
-                        selectedRemoteDocs.map((doc) => (
-                          <div
-                            key={`${doc.index}-${doc.filename}`}
-                            className="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2"
-                          >
-                            <span className="text-truncate">
-                              <i className="bi bi-paperclip me-2 text-primary" />
-                              {doc.filename}
-                            </span>
-                            <a
-                              href={doc.downloadUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="btn btn-sm btn-outline-primary flex-shrink-0"
-                            >
-                              View PDF <i className="bi bi-box-arrow-up-right ms-1" />
-                            </a>
-                          </div>
+                {selectedPreScreen?.eventSummary ? (
+                  <>
+                    <div className="fw-semibold text-heading">
+                      {selectedPreScreen.eventSummary.headline}
+                    </div>
+                    <p className="text-body mb-0" style={{ lineHeight: 1.6 }}>
+                      {selectedPreScreen.eventSummary.overview}
+                    </p>
+                    {selectedPreScreen.eventSummary.keyHighlights?.length > 0 && (
+                      <ul className="ps-3 mb-0 text-muted d-flex flex-column gap-1">
+                        {selectedPreScreen.eventSummary.keyHighlights.map((pt, i) => (
+                          <li key={i}>{pt}</li>
                         ))}
-                    </div>
-                  </div>
-                )}
-
-                {docCheckState === "NO_DOCUMENTS" && !selectedPreScreen && (
-                  <div className="alert alert-warning mb-0">
-                    <div className="fw-semibold">
-                      <i className="bi bi-exclamation-triangle me-2" />
-                      No proposal documents were attached to this submission.
-                    </div>
-                    <div className="mt-1">
-                      Request revisions from the facilitator to attach the signed Activity Proposal
-                      Form and required waivers.
-                    </div>
-                  </div>
-                )}
-
-                {docCheckState === "ERROR" && docCheckError && (
-                  <div role="alert" className="alert alert-danger mb-0">
-                    {docCheckError}
-                  </div>
-                )}
-
-                {docCheckState === "PROCESSING" && !selectedPreScreen && (
-                  <div className="d-flex align-items-center gap-2 text-muted p-3 bg-light rounded border">
-                    <span className="spinner-border spinner-border-sm text-primary" />
-                    <span>
-                      Verifying attached clearance forms, offline adviser signature, and metadata...
-                    </span>
-                  </div>
-                )}
-
-                {selectedPreScreen && (
-                  <div className="d-flex flex-column gap-3">
-                    {selectedPreScreen.eventSummary && (
-                      <div className="bg-light border rounded p-3">
-                        <div className="fw-semibold mb-1">
-                          {selectedPreScreen.eventSummary.headline}
-                        </div>
-                        <p className="text-muted mb-2">
-                          {selectedPreScreen.eventSummary.overview}
-                        </p>
-                        {selectedPreScreen.eventSummary.keyHighlights?.length > 0 && (
-                          <ul className="ps-3 mb-0 text-muted">
-                            {selectedPreScreen.eventSummary.keyHighlights.map((pt, i) => (
-                              <li key={i}>{pt}</li>
-                            ))}
-                          </ul>
-                        )}
-                      </div>
+                      </ul>
                     )}
-
-                    <div
-                      className={`alert ${
-                        selectedAuditStatus === "COMPLETE" ? "alert-success" : "alert-danger"
-                      } mb-0`}
-                    >
-                      <div className="d-flex flex-wrap justify-content-between gap-2 fw-semibold mb-1">
-                        <span>
-                          {selectedAuditStatus === "COMPLETE"
-                            ? "Complete & Verified — Ready for Approval"
-                            : "Defective Submission — Missing Items or Discrepancies"}
-                        </span>
-                        <span className="font-monospace">
-                          Score: {selectedPreScreen.completenessScore}/100
-                        </span>
-                      </div>
-                      <div>
-                        {selectedPreScreen.verdictMessage || selectedPreScreen.reviewerSummary}
-                      </div>
-                    </div>
-
-                    {selectedDefects.length > 0 && (
-                      <div className="d-flex flex-column gap-2">
-                        <ul className="list-group">
-                          {selectedDefects.map((d, idx) => (
-                            <li
-                              key={idx}
-                              className="list-group-item d-flex align-items-start gap-2"
-                            >
-                              <span className="badge bg-danger flex-shrink-0">{d.category}</span>
-                              <span>{d.detail}</span>
-                            </li>
-                          ))}
-                        </ul>
-                        {normalizedStatus(selectedEvent.status) === "pending" && (
-                          <div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setRevisionFeedback(
-                                  formatDefectsForRevisionNote(selectedPreScreen)
-                                );
-                                setShowRevisionModal(true);
-                              }}
-                              className="btn btn-sm btn-outline-warning text-dark"
-                            >
-                              Pre-fill Revision Notes &amp; Request Revision
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    <div className="border rounded p-3 bg-light">
-                      <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
-                        <span className="fw-semibold">
-                          <i className="bi bi-pen me-1 text-primary" /> Signature Verification
-                        </span>
-                        <span
-                          className={`badge ${
-                            selectedPreScreen.signatureCheck.signaturesDetected &&
-                            selectedPreScreen.signatureCheck.missingSignatureLines.length === 0
-                              ? "bg-success"
-                              : "bg-danger"
-                          }`}
-                        >
-                          {selectedPreScreen.signatureCheck.signaturesDetected
-                            ? selectedPreScreen.signatureCheck.missingSignatureLines.length > 0
-                              ? "Partially Signed"
-                              : "Signatures Detected"
-                            : "No Signatures Detected"}
-                        </span>
-                      </div>
-                      {selectedPreScreen.signatureCheck.visualNotes && (
-                        <div className="text-muted">
-                          {selectedPreScreen.signatureCheck.visualNotes}
-                        </div>
-                      )}
-                    </div>
-
-                    {selectedPreScreen.checklistEvaluation.length > 0 && (
-                      <div className="row g-2">
-                        {selectedPreScreen.checklistEvaluation.map((row, idx) => (
-                          <div className="col-md-6" key={idx}>
-                            <div className="border rounded p-3 bg-white h-100">
-                              <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
-                                <span className="fw-medium">{row.requirement}</span>
-                                <span
-                                  className={`badge ${row.met ? "bg-success" : "bg-danger"}`}
-                                >
-                                  {row.met ? "Met" : "Missing"}
-                                </span>
-                              </div>
-                              <div className="text-muted" style={{ fontSize: "0.75rem" }}>
-                                {row.evidence}
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                  </>
+                ) : (
+                  <p className="text-body mb-0" style={{ lineHeight: 1.6 }}>
+                    {selectedDecoded?.cleanDescription ||
+                      `${selectedEvent.organization || "Student Organization"} proposes "${
+                        selectedEvent.title
+                      }" on ${formatEventDateDisplay(selectedEvent.event_date)} (${
+                        selectedEvent.start_time || "--"
+                      } – ${selectedEvent.end_time || "--"}) at ${
+                        selectedEvent.venue || "TBD"
+                      }.`}
+                  </p>
                 )}
-              </div>
-            </div>
 
-            {/* Description & Registration Link */}
-            <div className="row g-4">
-              <div className="col-lg-7">
-                <div className="card h-100">
-                  <div className="card-header">
-                    <h3 className="h6 card-title mb-0">Proposal Description</h3>
-                  </div>
-                  <div className="card-body small">
-                    {selectedDecoded?.cleanDescription || "No description provided."}
-                  </div>
-                </div>
-              </div>
-              <div className="col-lg-5">
-                <div className="card h-100">
-                  <div className="card-header">
-                    <h3 className="h6 card-title mb-0">Registration Link</h3>
-                  </div>
-                  <div className="card-body d-flex align-items-center justify-content-between gap-2 small">
-                    <span className="text-truncate text-muted">
-                      {selectedEvent.external_registration_link ||
-                        selectedEvent.registration_link ||
-                        "No external link provided"}
-                    </span>
-                    {(selectedEvent.external_registration_link ||
-                      selectedEvent.registration_link) && (
+                {selectedPreScreen?.eventSummary &&
+                  selectedDecoded?.cleanDescription &&
+                  selectedDecoded.cleanDescription !==
+                    selectedPreScreen.eventSummary.overview && (
+                    <div className="pt-3 border-top">
+                      <div className="fw-semibold text-muted mb-1">Proposal Notes</div>
+                      <p className="text-secondary mb-0" style={{ lineHeight: 1.55 }}>
+                        {selectedDecoded.cleanDescription}
+                      </p>
+                    </div>
+                  )}
+
+                {(selectedEvent.external_registration_link ||
+                  selectedEvent.registration_link) && (
+                  <div className="pt-3 border-top d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-muted me-2">Registration Link:</span>
                       <a
                         href={
                           selectedEvent.external_registration_link ||
                           selectedEvent.registration_link
                         }
                         target="_blank"
-                        rel="noreferrer"
-                        className="btn btn-sm btn-outline-primary flex-shrink-0"
+                        rel="noopener noreferrer"
+                        className="text-break"
                       >
-                        Open <i className="bi bi-box-arrow-up-right ms-1" />
+                        {selectedEvent.external_registration_link ||
+                          selectedEvent.registration_link}
                       </a>
-                    )}
+                    </div>
+                    <a
+                      href={
+                        selectedEvent.external_registration_link ||
+                        selectedEvent.registration_link
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-sm btn-outline-primary flex-shrink-0"
+                    >
+                      Open Link
+                    </a>
                   </div>
-                </div>
+                )}
               </div>
             </div>
+
+            <ProposalDocumentPreview
+              carriedFiles={selectedCarriedFiles}
+              remoteDocs={selectedRemoteDocs}
+              documentBucket={selectedEvent.document_bucket}
+              documentPath={selectedEvent.document_path}
+              waiverPath={selectedEvent.waiver_path}
+              title="Proposal Files Preview"
+            />
 
             {/* Approved Clearance Seal + Email Syndication Status */}
             {(normalizedStatus(selectedEvent.status) === "approved" ||
@@ -1834,16 +1758,7 @@ export function CoordinatorInterface({
                   <button
                     type="button"
                     disabled={actionLoading}
-                    onClick={() => {
-                      if (
-                        selectedPreScreen &&
-                        selectedAuditStatus === "DEFECTIVE" &&
-                        !revisionFeedback.trim()
-                      ) {
-                        setRevisionFeedback(formatDefectsForRevisionNote(selectedPreScreen));
-                      }
-                      setShowRevisionModal(true);
-                    }}
+                    onClick={() => setShowRevisionModal(true)}
                     className="btn btn-outline-warning text-dark"
                   >
                     Request Revision
@@ -2019,7 +1934,6 @@ export function CoordinatorInterface({
           </div>
         ))}
 
-      {/* ── TAB 3: SURVEYS & POST-EVENT DIAGNOSTICS (UC-05, UC-07, UC-08) ── */}
       {activeNav === "surveys" && (
         <div className="d-flex flex-column gap-4">
           {/* Section A: Survey Builder & Auto-Push */}
@@ -2635,7 +2549,6 @@ export function CoordinatorInterface({
         </div>
       )}
 
-      {/* ── TAB 4: INSTITUTIONAL MAILING LIST (UC-02 & UC-08) ── */}
       {activeNav === "mailing" && (
         <InstitutionalMailingListView
           recipients={mailingRecipients}
@@ -2668,82 +2581,384 @@ export function CoordinatorInterface({
         />
       )}
 
-      {/* ── TAB 5: ACCOUNT MANAGEMENT — FACILITATOR REGISTRY (METIS USERS.HTML) ── */}
       {activeNav === "accounts" && (
         <div className="d-flex flex-column gap-4">
+          {acctNotice && (
+            <div className="alert alert-success py-2 px-3 small d-flex align-items-center justify-content-between mb-0">
+              <span>{acctNotice}</span>
+              <button
+                type="button"
+                className="btn-close btn-sm"
+                onClick={() => setAcctNotice("")}
+                aria-label="Dismiss"
+              />
+            </div>
+          )}
+
           <div className="card">
             <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-              <h2 className="h5 card-title mb-0">
-                School-Issued Facilitator Accounts ({filteredFacilitators.length})
-              </h2>
-              <div className="position-relative" style={{ minWidth: 220 }}>
+              <div>
+                <h2 className="h5 card-title mb-0">
+                  School-Issued Accounts{" "}
+                  <span className="text-muted fw-normal small tabular-nums">
+                    ({filteredFacilitators.length})
+                  </span>
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={openCreateAccountDrawer}
+                className="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+              >
+                <i className="bx bx-plus fs-6" aria-hidden="true" />
+                <span>Add Account</span>
+              </button>
+            </div>
+
+            <div className="cs-table-toolbar">
+              <div className="d-flex flex-wrap align-items-center gap-2">
+                <select
+                  aria-label="Filter accounts by role"
+                  value={accountRoleFilter}
+                  onChange={(e) =>
+                    setAccountRoleFilter(e.target.value as "all" | "1" | "2" | "3")
+                  }
+                  className="form-select form-select-sm"
+                  style={{ width: "auto", minWidth: 165 }}
+                >
+                  <option value="all">All Roles</option>
+                  <option value="1">Activity Facilitators</option>
+                  <option value="3">Department Heads</option>
+                  <option value="2">Admin Coordinators</option>
+                </select>
+
                 <input
                   type="search"
                   value={globalSearch}
                   onChange={(e) => setGlobalSearch(e.target.value)}
-                  placeholder="Search facilitator or organization..."
-                  className="form-control form-control-sm pe-4"
+                  placeholder="Search name, email, or organization..."
+                  className="form-control form-control-sm"
+                  style={{ minWidth: 230, width: "auto" }}
                 />
-                <i className="bi bi-search position-absolute top-50 end-0 translate-middle-y me-2 text-muted small" />
               </div>
+
+              <span className="small text-muted tabular-nums">
+                Showing {filteredFacilitators.length} of {facilitatorAccounts.length} accounts
+              </span>
             </div>
 
             <div className="card-body p-0">
               {filteredFacilitators.length === 0 ? (
                 <div className="p-5 text-center text-muted">
-                  <i className="bi bi-people fs-2 d-block mb-2 opacity-50" />
-                  <div className="fw-medium text-body">
-                    {globalSearch.trim()
-                      ? "No matching facilitator accounts"
-                      : "No school-issued facilitator accounts found"}
+                  <div className="fw-medium text-heading mb-1">
+                    {globalSearch.trim() || accountRoleFilter !== "all"
+                      ? "No matching accounts found"
+                      : "No school-issued accounts found"}
                   </div>
-                  <div className="small">
-                    {globalSearch.trim()
-                      ? "Try a different facilitator name or student organization."
-                      : "School-issued facilitator accounts provisioned in the directory appear here."}
+                  <div className="small mb-3">
+                    {globalSearch.trim() || accountRoleFilter !== "all"
+                      ? "Adjust the role filter or search text."
+                      : "Add a school-issued facilitator, department head, or coordinator account."}
                   </div>
+                  <button
+                    type="button"
+                    onClick={openCreateAccountDrawer}
+                    className="btn btn-sm btn-primary"
+                  >
+                    Add Account
+                  </button>
                 </div>
               ) : (
                 <div className="table-responsive">
                   <table className="table table-hover align-middle mb-0">
-                    <thead className="table-light">
+                    <thead>
                       <tr>
-                        <th>Account ID</th>
-                        <th>Facilitator Name</th>
-                        <th>Institutional Email</th>
-                        <th>Organization</th>
+                        <th className="ps-4">ID</th>
+                        <th>Account Holder</th>
+                        <th>Organization / Office</th>
+                        <th>Role</th>
                         <th>Activity</th>
-                        <th>Status</th>
+                        <th className="text-end pe-4">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredFacilitators.map((acc) => (
-                        <tr key={acc.id}>
-                          <td className="font-monospace small text-muted">{acc.id}</td>
-                          <td>
-                            <span className="fw-medium small text-heading">{acc.full_name}</span>
-                          </td>
-                          <td className="small text-muted">{acc.email}</td>
-                          <td className="small fw-medium text-primary">{acc.organization}</td>
-                          <td className="small text-muted tabular-nums">
-                            {acc.proposalsCount} proposal{acc.proposalsCount === 1 ? "" : "s"} &middot;{" "}
-                            {acc.last_active}
-                          </td>
-                          <td>
-                            <span className="badge bg-label-success">{acc.status}</span>
-                          </td>
-                        </tr>
-                      ))}
+                      {filteredFacilitators.map((acc) => {
+                        const isSelf =
+                          acc.email.toLowerCase() === currentUser.email.toLowerCase();
+                        return (
+                          <tr key={acc.id}>
+                            <td className="ps-4 font-monospace small text-muted text-nowrap">
+                              {acc.id}
+                            </td>
+                            <td>
+                              <div className="d-flex align-items-center gap-2">
+                                <span className="fw-semibold small text-heading">
+                                  {acc.full_name}
+                                </span>
+                                {isSelf && (
+                                  <span className="cs-status-tag cs-status-muted">You</span>
+                                )}
+                              </div>
+                              <div className="small text-muted">{acc.email}</div>
+                            </td>
+                            <td className="small text-body">{acc.organization}</td>
+                            <td>
+                              <RoleTag roleId={acc.role_id} roleLabel={acc.role} />
+                            </td>
+                            <td className="small text-muted tabular-nums text-nowrap">
+                              {acc.role_id === 1
+                                ? `${acc.proposalsCount} proposal${
+                                    acc.proposalsCount === 1 ? "" : "s"
+                                  } · ${acc.last_active}`
+                                : acc.last_active}
+                            </td>
+                            <td className="text-end pe-4">
+                              <div className="d-inline-flex align-items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditAccountDrawer(acc)}
+                                  className="btn btn-sm btn-outline-secondary py-0 px-2"
+                                  style={{ fontSize: "0.78rem", height: 28 }}
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isSelf}
+                                  title={
+                                    isSelf
+                                      ? "You cannot delete the active signed-in account"
+                                      : `Delete ${acc.full_name}`
+                                  }
+                                  onClick={() => {
+                                    setAcctDeleteError("");
+                                    setDeletingAccount(acc);
+                                  }}
+                                  className="btn btn-sm btn-outline-danger py-0 px-2"
+                                  style={{ fontSize: "0.78rem", height: 28 }}
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
               )}
             </div>
           </div>
+
+          {accountDrawerOpen && (
+            <div
+              className="cs-drawer-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-label={editingAccount ? "Edit Account" : "Add Account"}
+              onClick={() => !acctSaving && setAccountDrawerOpen(false)}
+            >
+              <form
+                onSubmit={handleSaveAccount}
+                noValidate
+                className="cs-drawer-panel"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="cs-drawer-header">
+                  <div>
+                    <h3 className="h6 fw-semibold mb-0">
+                      {editingAccount ? `Edit Account (${editingAccount.id})` : "Add School-Issued Account"}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-close"
+                    disabled={acctSaving}
+                    onClick={() => setAccountDrawerOpen(false)}
+                    aria-label="Close"
+                  />
+                </div>
+
+                <div className="cs-drawer-body d-flex flex-column gap-3">
+                  <div>
+                    <label htmlFor="acct-full-name" className="form-label">
+                      Full Name <span className="text-danger">*</span>
+                    </label>
+                    <input
+                      id="acct-full-name"
+                      type="text"
+                      required
+                      value={acctFullName}
+                      onChange={(e) => setAcctFullName(e.target.value)}
+                      placeholder="e.g., Juan Dela Cruz"
+                      className="form-control"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="acct-email" className="form-label">
+                      Institutional Email <span className="text-danger">*</span>
+                    </label>
+                    <input
+                      id="acct-email"
+                      type="email"
+                      required
+                      value={acctEmail}
+                      onChange={(e) => setAcctEmail(e.target.value)}
+                      placeholder="e.g., facilitator@apc.edu.ph"
+                      className="form-control"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="acct-org" className="form-label">
+                      Organization or Office <span className="text-danger">*</span>
+                    </label>
+                    <input
+                      id="acct-org"
+                      type="text"
+                      required
+                      value={acctOrg}
+                      onChange={(e) => setAcctOrg(e.target.value)}
+                      placeholder="e.g., Computer Science Society / SoCIT"
+                      className="form-control"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="acct-role" className="form-label">
+                      Portal Role <span className="text-danger">*</span>
+                    </label>
+                    <select
+                      id="acct-role"
+                      value={acctRoleId}
+                      onChange={(e) => setAcctRoleId(Number(e.target.value) as ManagedRoleId)}
+                      className="form-select"
+                    >
+                      <option value={1}>Activity Facilitator</option>
+                      <option value={3}>Department Head</option>
+                      <option value={2}>Admin Coordinator</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="acct-password" className="form-label">
+                      {editingAccount ? "Reset Password (Optional)" : "Initial Password"}{" "}
+                      {!editingAccount && <span className="text-danger">*</span>}
+                    </label>
+                    <input
+                      id="acct-password"
+                      type="password"
+                      minLength={6}
+                      required={!editingAccount}
+                      value={acctPassword}
+                      onChange={(e) => setAcctPassword(e.target.value)}
+                      placeholder={
+                        editingAccount
+                          ? "Leave blank to keep existing password"
+                          : "Minimum 6 characters"
+                      }
+                      className="form-control"
+                    />
+                  </div>
+
+                  {acctFormError && (
+                    <div role="alert" className="alert alert-danger py-2 px-3 small mb-0">
+                      {acctFormError}
+                    </div>
+                  )}
+                </div>
+
+                <div className="cs-drawer-footer">
+                  <button
+                    type="button"
+                    disabled={acctSaving}
+                    onClick={() => setAccountDrawerOpen(false)}
+                    className="btn btn-sm btn-outline-secondary"
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" disabled={acctSaving} className="btn btn-sm btn-primary">
+                    {acctSaving
+                      ? "Saving..."
+                      : editingAccount
+                      ? "Save Changes"
+                      : "Create Account"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {deletingAccount && (
+            <div
+              className="metis-react-modal-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Delete Account Confirmation"
+              onClick={() => !acctDeleting && setDeletingAccount(null)}
+            >
+              <div
+                className="modal-dialog modal-dialog-centered"
+                style={{ maxWidth: 440 }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="modal-content">
+                  <div className="modal-header">
+                    <h3 className="h6 modal-title fw-semibold mb-0">
+                      Delete account for {deletingAccount.full_name}?
+                    </h3>
+                    <button
+                      type="button"
+                      className="btn-close"
+                      disabled={acctDeleting}
+                      onClick={() => setDeletingAccount(null)}
+                      aria-label="Close"
+                    />
+                  </div>
+                  <div className="modal-body small d-flex flex-column gap-2">
+                    <p className="mb-0 text-body">
+                      This permanently removes{" "}
+                      <span className="font-monospace fw-medium">{deletingAccount.email}</span> (
+                      {deletingAccount.role}) from the school directory and revokes portal sign-in
+                      immediately.
+                    </p>
+                    <p className="mb-0 text-muted">
+                      Submitted event proposals linked to {deletingAccount.organization} will remain
+                      preserved in the event archive.
+                    </p>
+                    {acctDeleteError && (
+                      <div role="alert" className="alert alert-danger py-2 px-3 mb-0">
+                        {acctDeleteError}
+                      </div>
+                    )}
+                  </div>
+                  <div className="modal-footer">
+                    <button
+                      type="button"
+                      disabled={acctDeleting}
+                      onClick={() => setDeletingAccount(null)}
+                      className="btn btn-sm btn-outline-secondary"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={acctDeleting}
+                      onClick={() => void handleConfirmDeleteAccount()}
+                      className="btn btn-sm btn-danger"
+                    >
+                      {acctDeleting ? "Deleting..." : "Delete Account"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      {/* ── TAB 6: ENGAGEMENT ANALYTICS (HAIRLINE METRIC STRIP + APEXCHARTS) ── */}
       {activeNav === "engagement" && (
         <div className="d-flex flex-column gap-4">
           <div className="cs-metric-strip" aria-label="Engagement metrics">
@@ -2811,12 +3026,55 @@ export function CoordinatorInterface({
             </div>
           </div>
 
-          {/* Per-Event Engagement Table */}
           <div className="card">
             <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-              <h2 className="h5 card-title mb-0">Per-Event Engagement Ledger</h2>
-              <span className="small text-muted">{engagementRows.length} events</span>
+              <h2 className="h5 card-title mb-0">Per-Event Engagement Record</h2>
+              <button
+                type="button"
+                disabled={engagementRows.length === 0}
+                onClick={() => downloadEventReportsCsv(engagementRows)}
+                className="btn btn-sm btn-outline-secondary"
+              >
+                Export CSV
+              </button>
             </div>
+
+            <div className="cs-table-toolbar">
+              <div className="d-flex flex-wrap align-items-center gap-2">
+                <select
+                  aria-label="Filter record by status"
+                  value={engagementStatusFilter}
+                  onChange={(e) => setEngagementStatusFilter(e.target.value)}
+                  className="form-select form-select-sm"
+                  style={{ width: "auto", minWidth: 145 }}
+                >
+                  <option value="all">All Statuses</option>
+                  <option value="approved">Approved</option>
+                  <option value="pending">Pending</option>
+                  <option value="revision">Needs Revision</option>
+                  <option value="rejected">Rejected</option>
+                </select>
+
+                <select
+                  aria-label="Sort engagement record"
+                  value={engagementSortBy}
+                  onChange={(e) =>
+                    setEngagementSortBy(e.target.value as "date" | "reach" | "rate")
+                  }
+                  className="form-select form-select-sm"
+                  style={{ width: "auto", minWidth: 165 }}
+                >
+                  <option value="date">Sort: Most Recent</option>
+                  <option value="reach">Sort: Highest Reach</option>
+                  <option value="rate">Sort: Response Rate</option>
+                </select>
+              </div>
+
+              <span className="small text-muted tabular-nums">
+                {engagementRows.length} event{engagementRows.length === 1 ? "" : "s"}
+              </span>
+            </div>
+
             <div className="card-body p-0">
               {engagementRows.length === 0 ? (
                 <div className="p-5 text-center text-muted small">
@@ -2825,15 +3083,16 @@ export function CoordinatorInterface({
               ) : (
                 <div className="table-responsive">
                   <table className="table table-hover align-middle mb-0">
-                    <thead className="table-light">
+                    <thead>
                       <tr>
-                        <th>Event</th>
-                        <th>Organization</th>
-                        <th className="text-end">Views / Reach</th>
+                        <th className="ps-4">Event</th>
+                        <th>Date</th>
+                        <th>Status</th>
+                        <th className="text-end">Reach</th>
                         <th className="text-end">Answered</th>
                         <th className="text-end">Unread</th>
-                        <th>Status</th>
-                        <th>Date</th>
+                        <th className="text-end">Response Rate</th>
+                        <th className="text-end pe-4">Rating</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2843,26 +3102,100 @@ export function CoordinatorInterface({
                           row.targetAttendees,
                           row.responsesCount
                         );
+                        const isExpanded = expandedRecordEventId === row.eventId;
                         return (
-                          <tr key={row.eventId}>
-                            <td className="fw-medium small">{row.title}</td>
-                            <td className="small text-muted">{row.organization}</td>
-                            <td className="text-end tabular-nums small fw-medium text-primary">
-                              {views.toLocaleString()}
-                            </td>
-                            <td className="text-end tabular-nums small fw-medium text-success">
-                              {row.responsesCount.toLocaleString()}
-                            </td>
-                            <td className="text-end tabular-nums small fw-medium text-warning-emphasis">
-                              {row.unreadCount.toLocaleString()}
-                            </td>
-                            <td>
-                              <StatusBadge status={row.status} />
-                            </td>
-                            <td className="small text-muted text-nowrap">
-                              {formatEventDateDisplay(row.eventDate)}
-                            </td>
-                          </tr>
+                          <Fragment key={row.eventId}>
+                            <tr
+                              style={{ cursor: "pointer" }}
+                              onClick={() =>
+                                setExpandedRecordEventId(isExpanded ? null : row.eventId)
+                              }
+                            >
+                              <td className="ps-4">
+                                <div className="fw-semibold small text-heading">{row.title}</div>
+                                <div className="text-muted" style={{ fontSize: "0.76rem" }}>
+                                  {row.organization}
+                                </div>
+                              </td>
+                              <td className="small text-muted text-nowrap tabular-nums">
+                                {formatEventDateDisplay(row.eventDate)}
+                              </td>
+                              <td>
+                                <StatusBadge status={row.status} />
+                              </td>
+                              <td className="text-end tabular-nums small fw-medium text-heading">
+                                {views.toLocaleString()}
+                              </td>
+                              <td className="text-end tabular-nums small text-body">
+                                {row.responsesCount.toLocaleString()}
+                              </td>
+                              <td className="text-end tabular-nums small text-muted">
+                                {row.unreadCount.toLocaleString()}
+                              </td>
+                              <td className="text-end text-nowrap">
+                                <div className="d-inline-flex align-items-center gap-2">
+                                  <span className="cs-rate-bar" aria-hidden="true">
+                                    <span
+                                      className="cs-rate-bar-fill d-block"
+                                      style={{
+                                        width: `${Math.min(100, Math.max(0, row.participationRate))}%`,
+                                      }}
+                                    />
+                                  </span>
+                                  <span
+                                    className="tabular-nums small fw-medium text-heading"
+                                    style={{ minWidth: 34 }}
+                                  >
+                                    {row.participationRate}%
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="text-end pe-4 tabular-nums small text-body text-nowrap">
+                                {row.meanRating !== null ? `${row.meanRating.toFixed(1)} / 5` : "—"}
+                              </td>
+                            </tr>
+                            {isExpanded && (
+                              <tr className="cs-row-detail">
+                                <td colSpan={8}>
+                                  <div className="row g-3 small align-items-center">
+                                    <div className="col-md-4">
+                                      <span className="text-muted d-block">Venue</span>
+                                      <span className="fw-medium text-heading">
+                                        {row.venue || "Not specified"}
+                                      </span>
+                                    </div>
+                                    <div className="col-md-3">
+                                      <span className="text-muted d-block">Target Capacity</span>
+                                      <span className="fw-medium text-heading tabular-nums">
+                                        {row.targetAttendees
+                                          ? `${row.targetAttendees.toLocaleString()} attendees`
+                                          : "Unspecified"}
+                                      </span>
+                                    </div>
+                                    <div className="col-md-3">
+                                      <span className="text-muted d-block">Email Lists Reached</span>
+                                      <span className="fw-medium text-heading tabular-nums">
+                                        {row.dispatchedRecipients.toLocaleString()}
+                                      </span>
+                                    </div>
+                                    <div className="col-md-2 text-md-end">
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setInspectingEventId(row.eventId);
+                                          setActiveNav("approvals");
+                                        }}
+                                        className="btn btn-sm btn-outline-primary"
+                                      >
+                                        Open Record
+                                      </button>
+                                    </div>
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
                         );
                       })}
                     </tbody>
