@@ -3,9 +3,9 @@ import React, { useEffect, useRef, useState } from "react";
 export interface MetisNavItem {
   id: string;
   label: string;
-  /** Bootstrap Icon class name (e.g. "bi-speedometer2", "bi-clipboard-check") */
+  /** Icon name (supports Boxicons bx-* or Bootstrap Icons bi-* mapped cleanly to Boxicons) */
   icon: string;
-  /** Optional subtle count badge */
+  /** Optional count badge */
   badge?: string | number;
   /** Optional badge color variant */
   badgeVariant?: "primary" | "danger" | "warning" | "secondary" | "success";
@@ -28,27 +28,50 @@ export interface MetisShellProps {
   userEmail: string;
   userRoleLabel?: string;
   onLogout: () => void;
-  /** Optional live global search binding — omit on pages without search to avoid dead inputs */
   searchValue?: string;
   onSearchChange?: (value: string) => void;
   searchPlaceholder?: string;
-  /** Page header metadata */
   pageTitle: string;
   pageSubtitle?: string;
   breadcrumbs?: MetisBreadcrumbItem[];
   pageActions?: React.ReactNode;
-  /** Optional right-side header slot (e.g. Sync button) */
   headerActions?: React.ReactNode;
   children: React.ReactNode;
 }
 
 const BADGE_CLASSES: Record<NonNullable<MetisNavItem["badgeVariant"]>, string> = {
-  primary: "bg-primary text-white",
-  danger: "bg-danger text-white",
-  warning: "bg-warning text-dark",
-  secondary: "bg-secondary-subtle text-secondary-emphasis border",
-  success: "bg-success text-white",
+  primary: "bg-label-primary",
+  danger: "bg-label-danger",
+  warning: "bg-label-warning",
+  secondary: "bg-label-secondary",
+  success: "bg-label-success",
 };
+
+// Map portal nav icons to Sneat's native Boxicons for unified weight and style
+const BI_TO_BX_MAP: Record<string, string> = {
+  "bi-speedometer2": "bx bx-home-circle",
+  "bi-file-earmark-plus": "bx bx-file-blank",
+  "bi-folder2-open": "bx bx-folder-open",
+  "bi-bar-chart-line": "bx bx-bar-chart-alt-2",
+  "bi-clipboard-check": "bx bx-task",
+  "bi-ui-checks": "bx bx-list-check",
+  "bi-envelope-at": "bx bx-envelope",
+  "bi-people": "bx bx-group",
+  "bi-graph-up": "bx bx-line-chart",
+};
+
+function resolveMenuIconClass(icon: string): string {
+  if (icon.startsWith("bx ")) return icon;
+  if (icon.startsWith("bx-")) return `bx ${icon}`;
+  return BI_TO_BX_MAP[icon] || `bi ${icon}`;
+}
+
+function resolvePortalAvatar(portalBadge: string): string {
+  const b = portalBadge.toLowerCase();
+  if (b.includes("admin") || b.includes("coordinator")) return "/assets/img/avatars/1.png";
+  if (b.includes("department") || b.includes("head")) return "/assets/img/avatars/5.png";
+  return "/assets/img/avatars/6.png";
+}
 
 export function MetisShell({
   portalLabel,
@@ -71,11 +94,10 @@ export function MetisShell({
   children,
 }: MetisShellProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
-  // Close user dropdown on outside click or Escape key
   useEffect(() => {
     if (!userMenuOpen) return;
     const handleMouseDown = (event: MouseEvent) => {
@@ -94,14 +116,13 @@ export function MetisShell({
     };
   }, [userMenuOpen]);
 
-  // Close mobile sidebar on Escape or resize to desktop
   useEffect(() => {
-    if (!mobileSidebarOpen) return;
+    if (!mobileMenuOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMobileSidebarOpen(false);
+      if (event.key === "Escape") setMobileMenuOpen(false);
     };
     const handleResize = () => {
-      if (window.innerWidth >= 992) setMobileSidebarOpen(false);
+      if (window.innerWidth >= 1200) setMobileMenuOpen(false);
     };
     document.addEventListener("keydown", handleKeyDown);
     window.addEventListener("resize", handleResize);
@@ -109,331 +130,315 @@ export function MetisShell({
       document.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("resize", handleResize);
     };
-  }, [mobileSidebarOpen]);
-
-  const handleToggleSidebar = () => {
-    if (typeof window !== "undefined" && window.innerWidth < 992) {
-      setMobileSidebarOpen((prev) => !prev);
-    } else {
-      setSidebarCollapsed((prev) => !prev);
-    }
-  };
+  }, [mobileMenuOpen]);
 
   const handleSelectNavItem = (id: string) => {
     onSelectNav(id);
-    setMobileSidebarOpen(false);
+    setMobileMenuOpen(false);
   };
 
   const homeId = navItems[0]?.id;
+  const avatarSrc = resolvePortalAvatar(portalBadge);
 
   return (
-    <div className="admin-app">
+    <div
+      className={`layout-wrapper layout-content-navbar${
+        sidebarCollapsed ? " layout-menu-collapsed" : ""
+      }`}
+    >
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
 
-      <div
-        className={`admin-wrapper d-flex flex-column min-vh-100${
-          sidebarCollapsed ? " sidebar-collapsed" : ""
-        }`}
-        id="admin-wrapper"
-      >
-        {/* Top Sticky Metis Navbar */}
-        <header className="admin-header">
-          <nav className="navbar navbar-expand-lg navbar-light bg-white border-bottom">
-            <div className="container-fluid">
-              {/* Brand */}
-              <button
-                type="button"
-                className="navbar-brand d-flex align-items-center bg-transparent border-0 p-0"
-                onClick={() => homeId && handleSelectNavItem(homeId)}
-                aria-label={`CampusSync ${portalLabel}`}
-              >
-                <img
-                  src="/assets/images/campussync-logo.svg"
-                  alt=""
-                  width={28}
-                  height={28}
-                  className="d-inline-block align-text-top me-2"
-                />
-                <span className="h4 mb-0 fw-bold text-primary-emphasis">CampusSync</span>
-              </button>
+      <div className="layout-container">
+        {/* Full-Height Sneat Vertical Sidebar */}
+        <aside
+          id="layout-menu"
+          className={`layout-menu menu-vertical${mobileMenuOpen ? " show" : ""}`}
+          aria-label={portalLabel}
+        >
+          <div className="app-brand">
+            <button
+              type="button"
+              className="app-brand-link"
+              onClick={() => homeId && handleSelectNavItem(homeId)}
+              aria-label={`CampusSync ${portalLabel}`}
+            >
+              <img
+                src="/assets/img/apc-seal.webp"
+                alt="Asia Pacific College"
+                width={32}
+                height={32}
+                className="flex-shrink-0"
+                style={{ objectFit: "contain" }}
+              />
+              <span className="app-brand-text">CampusSync</span>
+            </button>
 
-              {/* Metis Hamburger / Collapse Toggle */}
-              <button
-                className={`hamburger-menu${sidebarCollapsed ? " is-active" : ""}`}
-                type="button"
-                onClick={handleToggleSidebar}
-                aria-label="Toggle sidebar navigation"
-                aria-expanded={mobileSidebarOpen || !sidebarCollapsed}
-              >
-                <i className="bi bi-list" aria-hidden="true" />
-              </button>
+            {/* Mobile drawer close button */}
+            <button
+              type="button"
+              className="btn btn-sm btn-link text-secondary p-1 d-xl-none"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="Close navigation menu"
+            >
+              <i className="bx bx-x fs-4" aria-hidden="true" />
+            </button>
+          </div>
 
-              {/* Live Global Search (rendered only when wired by active portal) */}
-              {onSearchChange && (
-                <div className="search-container flex-grow-1 mx-4">
-                  <div className="position-relative">
-                    <input
-                      type="search"
-                      className="form-control"
-                      placeholder={searchPlaceholder}
-                      value={searchValue ?? ""}
-                      onChange={(e) => onSearchChange(e.target.value)}
-                      aria-label={searchPlaceholder}
-                    />
-                    <i
-                      className="bi bi-search position-absolute top-50 end-0 translate-middle-y me-3"
-                      aria-hidden="true"
-                    />
-                  </div>
-                </div>
-              )}
+          {/* Desktop sidebar collapse toggle (Sneat signature circle on right edge) */}
+          <button
+            type="button"
+            className="layout-menu-toggle-btn d-none d-xl-flex"
+            onClick={() => setSidebarCollapsed((prev) => !prev)}
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            <i className="bx bx-chevron-left" style={{ fontSize: "1rem" }} aria-hidden="true" />
+          </button>
 
-              {/* Right-Side Navbar Actions & User Profile Dropdown */}
-              <div className="navbar-nav flex-row ms-auto align-items-center">
-                <span className="navbar-portal-badge d-none d-lg-inline-flex align-items-center me-2">
-                  {portalBadge}
-                </span>
-
-                {headerActions}
-
-                <div className="dropdown" ref={userMenuRef}>
-                  <button
-                    className="btn btn-outline-secondary d-flex align-items-center"
-                    type="button"
-                    onClick={() => setUserMenuOpen((prev) => !prev)}
-                    aria-expanded={userMenuOpen}
-                    aria-haspopup="menu"
-                    aria-label="Account menu"
-                  >
-                    <img
-                      src="/assets/images/avatar-placeholder.svg"
-                      alt=""
-                      width={24}
-                      height={24}
-                      className="rounded-circle"
-                    />
-                    <span className="d-none d-md-inline text-truncate" style={{ maxWidth: 140 }}>
-                      {userName}
-                    </span>
-                    <i className="bi bi-chevron-down small" aria-hidden="true" />
-                  </button>
-
-                  {userMenuOpen && (
-                    <ul
-                      className="dropdown-menu dropdown-menu-end show"
-                      role="menu"
-                      style={{ right: 0, left: "auto", minWidth: "14rem" }}
+          <ul className="menu-inner">
+            {navItems.map((item) => {
+              const isActive = item.id === activeNavId;
+              const badgeClass = BADGE_CLASSES[item.badgeVariant ?? "secondary"];
+              return (
+                <React.Fragment key={item.id}>
+                  {item.section && (
+                    <li className="menu-header">
+                      <span>{item.section}</span>
+                    </li>
+                  )}
+                  <li className={`menu-item${isActive ? " active" : ""}`}>
+                    <button
+                      type="button"
+                      className="menu-link"
+                      aria-current={isActive ? "page" : undefined}
+                      title={sidebarCollapsed ? item.label : undefined}
+                      onClick={() => handleSelectNavItem(item.id)}
                     >
-                      <li className="px-3 py-2">
-                        <div className="fw-semibold small text-body text-truncate">
-                          {userName}
+                      <i
+                        className={`menu-icon ${resolveMenuIconClass(item.icon)}`}
+                        aria-hidden="true"
+                      />
+                      <span className="menu-label text-truncate">{item.label}</span>
+                      {item.badge !== undefined &&
+                        item.badge !== "" &&
+                        item.badge !== 0 && (
+                          <span
+                            className={`badge rounded-pill ms-auto menu-badge tabular-nums ${badgeClass}`}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
+                    </button>
+                  </li>
+                </React.Fragment>
+              );
+            })}
+          </ul>
+
+          <div className="menu-footer">
+            <button
+              type="button"
+              className="menu-link text-danger w-100 mx-0"
+              onClick={onLogout}
+              title="Log Out"
+            >
+              <i className="menu-icon bx bx-power-off" aria-hidden="true" />
+              <span className="menu-footer-text">Log Out</span>
+            </button>
+          </div>
+        </aside>
+
+        {/* Mobile Overlay */}
+        <div
+          className={`layout-overlay${mobileMenuOpen ? " show" : ""}`}
+          onClick={() => setMobileMenuOpen(false)}
+          aria-hidden="true"
+        />
+
+        {/* Right Layout Page */}
+        <div className="layout-page">
+          {/* Sneat Detached Floating Top Navbar */}
+          <nav
+            id="layout-navbar"
+            className="layout-navbar"
+            aria-label="Top navigation"
+          >
+            {/* Mobile hamburger button */}
+            <button
+              type="button"
+              className="btn btn-sm btn-link text-secondary p-1 d-xl-none"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+            >
+              <i className="bx bx-menu fs-3" aria-hidden="true" />
+            </button>
+
+            {/* Left slot: Live search when wired, otherwise subtle breadcrumb/portal label */}
+            {onSearchChange ? (
+              <div className="layout-navbar-search">
+                <i className="bx bx-search fs-5 text-muted" aria-hidden="true" />
+                <input
+                  type="search"
+                  className="form-control"
+                  placeholder={searchPlaceholder}
+                  value={searchValue ?? ""}
+                  onChange={(e) => onSearchChange(e.target.value)}
+                  aria-label={searchPlaceholder}
+                />
+              </div>
+            ) : (
+              <div className="d-flex align-items-center gap-2 text-muted small min-w-0">
+                <img
+                  src="/assets/img/apc-seal.webp"
+                  alt=""
+                  width={22}
+                  height={22}
+                  className="d-xl-none flex-shrink-0"
+                />
+                <span className="fw-semibold text-heading text-truncate">{portalLabel}</span>
+              </div>
+            )}
+
+            {/* Right slot: Portal badge, optional header actions, and Sneat Avatar Dropdown */}
+            <div className="d-flex align-items-center gap-2 ms-auto flex-shrink-0">
+              <span className="badge bg-label-primary d-none d-md-inline-flex align-items-center py-2 px-2">
+                {portalBadge}
+              </span>
+
+              {headerActions}
+
+              <div className="dropdown" ref={userMenuRef}>
+                <button
+                  type="button"
+                  className="btn p-0 border-0 bg-transparent d-flex align-items-center gap-2"
+                  onClick={() => setUserMenuOpen((prev) => !prev)}
+                  aria-expanded={userMenuOpen}
+                  aria-haspopup="menu"
+                  aria-label="Account menu"
+                >
+                  <div className="sneat-avatar avatar-online">
+                    <img src={avatarSrc} alt={userName} />
+                  </div>
+                </button>
+
+                {userMenuOpen && (
+                  <ul
+                    className="dropdown-menu dropdown-menu-end show"
+                    role="menu"
+                    style={{ right: 0, left: "auto", minWidth: "15rem" }}
+                  >
+                    <li className="px-3 py-2">
+                      <div className="d-flex align-items-center gap-2">
+                        <div className="sneat-avatar avatar-online">
+                          <img src={avatarSrc} alt="" />
                         </div>
+                        <div className="min-w-0">
+                          <div className="fw-semibold small text-heading text-truncate">
+                            {userName}
+                          </div>
+                          <div
+                            className="text-muted text-truncate"
+                            style={{ fontSize: "0.75rem" }}
+                          >
+                            {userRoleLabel || portalBadge}
+                          </div>
+                        </div>
+                      </div>
+                      {userEmail && (
                         <div
-                          className="text-muted text-truncate"
+                          className="text-muted text-truncate mt-2 pt-2 border-top"
                           style={{ fontSize: "0.75rem" }}
                         >
                           {userEmail}
                         </div>
-                        <span className="badge bg-light text-secondary border mt-1 fw-medium">
-                          {userRoleLabel || portalBadge}
-                        </span>
-                      </li>
-                      <li>
-                        <hr className="dropdown-divider my-1" />
-                      </li>
-                      <li>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="dropdown-item text-danger d-flex align-items-center gap-2"
-                          onClick={() => {
-                            setUserMenuOpen(false);
-                            onLogout();
-                          }}
-                        >
-                          <i className="bi bi-box-arrow-right" aria-hidden="true" />
-                          <span>Exit to Login</span>
-                        </button>
-                      </li>
-                    </ul>
-                  )}
-                </div>
+                      )}
+                    </li>
+                    <li>
+                      <hr className="dropdown-divider my-1" />
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="dropdown-item text-danger d-flex align-items-center gap-2"
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          onLogout();
+                        }}
+                      >
+                        <i className="bx bx-power-off" aria-hidden="true" />
+                        <span>Log Out</span>
+                      </button>
+                    </li>
+                  </ul>
+                )}
               </div>
             </div>
           </nav>
-        </header>
 
-        {/* Mobile Sidebar Backdrop */}
-        <div
-          className={`sidebar-backdrop${mobileSidebarOpen ? " show" : ""}`}
-          onClick={() => setMobileSidebarOpen(false)}
-          aria-hidden="true"
-        />
-
-        {/* Authentic Metis Collapsible Sidebar */}
-        <aside
-          className={`admin-sidebar${mobileSidebarOpen ? " show" : ""}`}
-          id="admin-sidebar"
-          aria-label={portalLabel}
-        >
-          <div className="sidebar-content d-flex flex-column h-100">
-            {/* Mobile Drawer Portal Identity */}
-            <div className="d-lg-none d-flex align-items-center justify-content-between px-3 pb-3 mb-2 border-bottom">
-              <div className="min-w-0">
-                <div className="fw-semibold small text-body text-truncate">{portalLabel}</div>
-                <div className="text-muted text-truncate" style={{ fontSize: "0.75rem" }}>
-                  {userEmail}
-                </div>
-              </div>
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-secondary"
-                onClick={() => setMobileSidebarOpen(false)}
-                aria-label="Close navigation menu"
-              >
-                <i className="bi bi-x-lg" aria-hidden="true" />
-              </button>
-            </div>
-
-            <nav className="sidebar-nav flex-grow-1">
-              <ul className="nav flex-column">
-                {navItems.map((item) => {
-                  const isActive = item.id === activeNavId;
-                  const badgeClass =
-                    BADGE_CLASSES[item.badgeVariant ?? "secondary"];
-                  return (
-                    <React.Fragment key={item.id}>
-                      {item.section && (
-                        <li className="nav-item mt-2">
-                          <small className="text-muted fw-semibold text-uppercase">
-                            {item.section}
-                          </small>
-                        </li>
-                      )}
-                      <li className="nav-item">
-                        <button
-                          type="button"
-                          className={`nav-link${isActive ? " active" : ""}`}
-                          aria-current={isActive ? "page" : undefined}
-                          title={sidebarCollapsed ? item.label : undefined}
-                          onClick={() => handleSelectNavItem(item.id)}
+          {/* Main Content Wrapper */}
+          <div className="content-wrapper">
+            <main id="main-content" className="container-xxl flex-grow-1 container-p-y">
+              {/* Breadcrumbs */}
+              {breadcrumbs && breadcrumbs.length > 0 && (
+                <nav aria-label="breadcrumb" className="mb-1">
+                  <ol className="breadcrumb mb-0 small">
+                    {breadcrumbs.map((crumb, idx) => {
+                      const isLast = idx === breadcrumbs.length - 1;
+                      return (
+                        <li
+                          key={`${crumb.label}-${idx}`}
+                          className={`breadcrumb-item${isLast ? " active" : ""}`}
+                          aria-current={isLast ? "page" : undefined}
                         >
-                          <i className={`bi ${item.icon}`} aria-hidden="true" />
-                          <span className="text-truncate">{item.label}</span>
-                          {item.badge !== undefined &&
-                            item.badge !== "" &&
-                            item.badge !== 0 && (
-                              <span className={`badge rounded-pill ms-auto ${badgeClass}`}>
-                                {item.badge}
-                              </span>
-                            )}
-                        </button>
-                      </li>
-                    </React.Fragment>
-                  );
-                })}
-              </ul>
-            </nav>
+                          {!isLast && crumb.onClick ? (
+                            <button
+                              type="button"
+                              className="btn btn-link p-0 align-baseline small text-decoration-none"
+                              onClick={crumb.onClick}
+                            >
+                              {crumb.label}
+                            </button>
+                          ) : (
+                            crumb.label
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </nav>
+              )}
 
-            <div className="border-top pt-3 mt-3 px-2">
-              <button
-                type="button"
-                className="btn btn-outline-secondary btn-sm w-100 d-flex align-items-center justify-content-center gap-2"
-                onClick={onLogout}
-                title="Exit to Login"
-              >
-                <i className="bi bi-box-arrow-right" aria-hidden="true" />
-                <span className="sidebar-exit-label">Exit to Login</span>
-              </button>
-            </div>
-          </div>
-        </aside>
-
-        {/* Main Content Area */}
-        <main className="admin-main flex-grow-1" id="main-content">
-          <div className="container-fluid p-3 p-md-4">
-            {/* Mobile Live Search Input (header search hides below 768px per Metis spec) */}
-            {onSearchChange && (
-              <div className="d-md-none mb-3">
-                <div className="position-relative">
-                  <input
-                    type="search"
-                    className="form-control pe-5"
-                    placeholder={searchPlaceholder}
-                    value={searchValue ?? ""}
-                    onChange={(e) => onSearchChange(e.target.value)}
-                    aria-label={searchPlaceholder}
-                  />
-                  <i
-                    className="bi bi-search position-absolute top-50 end-0 translate-middle-y me-3 text-muted"
-                    aria-hidden="true"
-                  />
+              {/* Page Header */}
+              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+                <div className="min-w-0">
+                  <h1 className="h4 mb-0 fw-bold text-heading">{pageTitle}</h1>
+                  {pageSubtitle && (
+                    <p className="text-muted small mb-0 mt-1">{pageSubtitle}</p>
+                  )}
                 </div>
-              </div>
-            )}
-
-            {/* Breadcrumbs */}
-            {breadcrumbs && breadcrumbs.length > 0 && (
-              <nav aria-label="breadcrumb" className="mb-2">
-                <ol className="breadcrumb mb-0 small">
-                  {breadcrumbs.map((crumb, idx) => {
-                    const isLast = idx === breadcrumbs.length - 1;
-                    return (
-                      <li
-                        key={`${crumb.label}-${idx}`}
-                        className={`breadcrumb-item${isLast ? " active" : ""}`}
-                        aria-current={isLast ? "page" : undefined}
-                      >
-                        {!isLast && crumb.onClick ? (
-                          <button
-                            type="button"
-                            className="btn btn-link p-0 align-baseline small text-decoration-none"
-                            onClick={crumb.onClick}
-                          >
-                            {crumb.label}
-                          </button>
-                        ) : (
-                          crumb.label
-                        )}
-                      </li>
-                    );
-                  })}
-                </ol>
-              </nav>
-            )}
-
-            {/* Metis Page Header Bar */}
-            <div className="d-flex justify-content-between align-items-center mb-4">
-              <div className="min-w-0">
-                <h1 className="h3 mb-0 fw-semibold">{pageTitle}</h1>
-                {pageSubtitle && (
-                  <p className="text-muted small mb-0 mt-1">{pageSubtitle}</p>
+                {pageActions && (
+                  <div className="d-flex flex-wrap align-items-center gap-2">
+                    {pageActions}
+                  </div>
                 )}
               </div>
-              {pageActions && (
-                <div className="d-flex flex-wrap align-items-center gap-2">
-                  {pageActions}
-                </div>
-              )}
-            </div>
 
-            {children}
-          </div>
-        </main>
+              {children}
+            </main>
 
-        {/* Clean Institutional Footer */}
-        <footer className="admin-footer mt-auto">
-          <div className="container-fluid px-3 px-md-4">
-            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 small text-muted">
-              <span>
-                CampusSync &middot; {portalLabel}
-              </span>
-              <span>Asia Pacific College &middot; RA 8792 &amp; RA 10173</span>
-            </div>
+            <footer className="content-footer">
+              <div className="container-xxl d-flex flex-wrap justify-content-between align-items-center gap-2 px-0">
+                <span>
+                  &copy; 2026 Asia Pacific College &middot; CampusSync ({portalLabel})
+                </span>
+                <span>Student Activities Office</span>
+              </div>
+            </footer>
           </div>
-        </footer>
+        </div>
       </div>
     </div>
   );

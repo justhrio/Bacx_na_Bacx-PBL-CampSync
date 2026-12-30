@@ -83,12 +83,12 @@ function StatusBadge({ status }: { status?: string }) {
   const s = normalizedStatus(status);
   const cls =
     s === "approved" || s === "completed"
-      ? "bg-success bg-opacity-10 text-success border border-success-subtle"
+      ? "bg-label-success"
       : s === "needs_revision" || s === "revision"
-      ? "bg-warning bg-opacity-25 text-warning-emphasis border border-warning-subtle"
+      ? "bg-label-warning"
       : s === "rejected"
-      ? "bg-danger bg-opacity-10 text-danger border border-danger-subtle"
-      : "bg-primary bg-opacity-10 text-primary border border-primary-subtle";
+      ? "bg-label-danger"
+      : "bg-label-primary";
   const label = s === "needs_revision" || s === "revision" ? "Needs Revision" : s;
   return <span className={`badge text-capitalize ${cls}`}>{label}</span>;
 }
@@ -96,10 +96,10 @@ function StatusBadge({ status }: { status?: string }) {
 function PriorityBadge({ tier, complexity }: { tier: "P1" | "P2" | "P3"; complexity?: number }) {
   const cls =
     tier === "P1"
-      ? "bg-danger bg-opacity-10 text-danger border border-danger-subtle"
+      ? "bg-label-danger"
       : tier === "P2"
-      ? "bg-warning bg-opacity-25 text-warning-emphasis border border-warning-subtle"
-      : "bg-light text-secondary border";
+      ? "bg-label-warning"
+      : "bg-label-secondary";
   return (
     <span className={`badge ${cls}`}>
       {tier}
@@ -597,27 +597,127 @@ function DeptHomeView({
 
   return (
     <div className="d-flex flex-column gap-4">
-      {/* Unified 1px Hairline Metric Strip */}
-      <div className="cs-metric-strip" aria-label="Department overview metrics">
-        <div className="cs-metric-cell">
-          <div className="cs-metric-label">Pending Review</div>
-          <div className="cs-metric-value">{pendingEvents.length}</div>
-          <div className="cs-metric-sub">Awaiting decision</div>
+      {/* Authentic Sneat 8/4 Overview Row */}
+      <div className="row g-4">
+        <div className="col-lg-8">
+          <div className="card h-100">
+            <div className="d-flex align-items-center row h-100">
+              <div className="col-sm-7">
+                <div className="card-body">
+                  <h2 className="card-title text-primary mb-2">Department Clearance Overview</h2>
+                  <p className="mb-3 small text-muted">
+                    You have{" "}
+                    <span className="fw-semibold text-heading tabular-nums">
+                      {pendingEvents.length} pending
+                    </span>{" "}
+                    proposals ({p1Count} urgent P1),{" "}
+                    <span className="fw-semibold text-heading tabular-nums">
+                      {approvedCount} approved
+                    </span>{" "}
+                    events, and{" "}
+                    <span className="fw-semibold text-heading tabular-nums">
+                      {activeSurveysCount} active
+                    </span>{" "}
+                    post-event survey{activeSurveysCount === 1 ? "" : "s"}.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onOpenApprovals}
+                    className="btn btn-sm btn-primary"
+                  >
+                    Open Proposal Approvals
+                  </button>
+                </div>
+              </div>
+              <div className="col-sm-5 text-center text-sm-end align-self-end">
+                <div className="card-body pb-0 px-0 px-md-4">
+                  <img
+                    src="/assets/img/illustrations/man-with-laptop.png"
+                    height={138}
+                    alt="Department review workspace"
+                    style={{ maxWidth: "100%", height: "auto", maxHeight: 145 }}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-        <div className="cs-metric-cell">
-          <div className="cs-metric-label">P1 Urgent</div>
-          <div className="cs-metric-value text-danger">{p1Count}</div>
-          <div className="cs-metric-sub">High priority queue</div>
-        </div>
-        <div className="cs-metric-cell">
-          <div className="cs-metric-label">Approved Events</div>
-          <div className="cs-metric-value text-success">{approvedCount}</div>
-          <div className="cs-metric-sub">RA 8792 endorsed</div>
-        </div>
-        <div className="cs-metric-cell">
-          <div className="cs-metric-label">Active Surveys</div>
-          <div className="cs-metric-value">{activeSurveysCount}</div>
-          <div className="cs-metric-sub">Collecting evaluations</div>
+
+        <div className="col-lg-4">
+          <div className="row g-3 h-100">
+            <div className="col-6">
+              <div className="card h-100">
+                <div className="card-body p-3">
+                  <div className="d-flex align-items-center justify-content-between mb-2">
+                    <img
+                      src="/assets/img/icons/unicons/wallet-info.png"
+                      alt=""
+                      width={32}
+                      height={32}
+                      className="rounded"
+                    />
+                    <span className="badge bg-label-primary">Queue</span>
+                  </div>
+                  <span className="d-block small text-muted mb-1">Pending Review</span>
+                  <div className="h4 mb-0 fw-bold tabular-nums">{pendingEvents.length}</div>
+                </div>
+              </div>
+            </div>
+            <div className="col-6">
+              <div className="card h-100">
+                <div className="card-body p-3">
+                  <div className="d-flex align-items-center justify-content-between mb-2">
+                    <img
+                      src="/assets/img/icons/unicons/cc-primary.png"
+                      alt=""
+                      width={32}
+                      height={32}
+                      className="rounded"
+                    />
+                    <span className="badge bg-label-danger">Urgent</span>
+                  </div>
+                  <span className="d-block small text-muted mb-1">P1 Urgent</span>
+                  <div className="h4 mb-0 fw-bold tabular-nums text-danger">{p1Count}</div>
+                </div>
+              </div>
+            </div>
+            <div className="col-6">
+              <div className="card h-100">
+                <div className="card-body p-3">
+                  <div className="d-flex align-items-center justify-content-between mb-2">
+                    <img
+                      src="/assets/img/icons/unicons/chart-success.png"
+                      alt=""
+                      width={32}
+                      height={32}
+                      className="rounded"
+                    />
+                    <span className="badge bg-label-success">Endorsed</span>
+                  </div>
+                  <span className="d-block small text-muted mb-1">Approved</span>
+                  <div className="h4 mb-0 fw-bold tabular-nums">{approvedCount}</div>
+                </div>
+              </div>
+            </div>
+            <div className="col-6">
+              <div className="card h-100">
+                <div className="card-body p-3">
+                  <div className="d-flex align-items-center justify-content-between mb-2">
+                    <img
+                      src="/assets/img/icons/unicons/chart.png"
+                      alt=""
+                      width={32}
+                      height={32}
+                      className="rounded"
+                    />
+                    <span className="badge bg-label-info">Live</span>
+                  </div>
+                  <span className="d-block small text-muted mb-1">Active Surveys</span>
+                  <div className="h4 mb-0 fw-bold tabular-nums">{activeSurveysCount}</div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 

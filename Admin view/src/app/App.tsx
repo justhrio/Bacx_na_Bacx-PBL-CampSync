@@ -97,12 +97,12 @@ function StatusBadge({ status }: { status?: string }) {
   const s = normalizedStatus(status);
   const cls =
     s === "approved" || s === "completed"
-      ? "bg-success bg-opacity-10 text-success border border-success-subtle"
+      ? "bg-label-success"
       : s === "needs_revision" || s === "revision"
-      ? "bg-warning bg-opacity-25 text-warning-emphasis border border-warning-subtle"
+      ? "bg-label-warning"
       : s === "rejected"
-      ? "bg-danger bg-opacity-10 text-danger border border-danger-subtle"
-      : "bg-primary bg-opacity-10 text-primary border border-primary-subtle";
+      ? "bg-label-danger"
+      : "bg-label-primary";
   const label = s === "needs_revision" || s === "revision" ? "Needs Revision" : s;
   return <span className={`badge text-capitalize ${cls}`}>{label}</span>;
 }
@@ -110,10 +110,10 @@ function StatusBadge({ status }: { status?: string }) {
 function PriorityBadge({ tier, complexity }: { tier: "P1" | "P2" | "P3"; complexity?: number }) {
   const cls =
     tier === "P1"
-      ? "bg-danger bg-opacity-10 text-danger border border-danger-subtle"
+      ? "bg-label-danger"
       : tier === "P2"
-      ? "bg-warning bg-opacity-25 text-warning-emphasis border border-warning-subtle"
-      : "bg-light text-secondary border";
+      ? "bg-label-warning"
+      : "bg-label-secondary";
   return (
     <span className={`badge ${cls}`}>
       {tier}
@@ -1134,30 +1134,143 @@ export function CoordinatorInterface({
         </div>
       )}
 
-      {/* ── TAB 1: HOME (HAIRLINE METRIC STRIP + APEXCHARTS + UC-06) ── */}
+      {/* ── TAB 1: HOME (SNEAT DASHBOARD + APEXCHARTS + UC-06) ── */}
       {activeNav === "home" && (
         <div className="d-flex flex-column gap-4">
-          {/* Unified 1px Hairline Metric Strip */}
-          <div className="cs-metric-strip" aria-label="Clearance overview metrics">
-            <div className="cs-metric-cell">
-              <div className="cs-metric-label">Pending Review</div>
-              <div className="cs-metric-value">{pendingReviewEvents.length}</div>
-              <div className="cs-metric-sub">Awaiting clearance</div>
+          {/* Authentic Sneat 8/4 Overview Row */}
+          <div className="row g-4">
+            <div className="col-lg-8">
+              <div className="card h-100">
+                <div className="d-flex align-items-center row h-100">
+                  <div className="col-sm-7">
+                    <div className="card-body">
+                      <h2 className="card-title text-primary mb-2">
+                        Student Activities Office Clearance Queue
+                      </h2>
+                      <p className="mb-3 small text-muted">
+                        Currently tracking{" "}
+                        <span className="fw-semibold text-heading tabular-nums">
+                          {pendingReviewEvents.length} pending
+                        </span>{" "}
+                        proposals ({p1UrgentCount} urgent P1) and{" "}
+                        <span className="fw-semibold text-heading tabular-nums">
+                          {approvedEvents.length} approved
+                        </span>{" "}
+                        campus events across {facilitatorAccounts.length} registered facilitators.
+                      </p>
+                      <div className="d-flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setActiveNav("approvals")}
+                          className="btn btn-sm btn-primary"
+                        >
+                          Open Pending Queue
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveNav("surveys")}
+                          className="btn btn-sm btn-outline-primary"
+                        >
+                          Manage Surveys
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="col-sm-5 text-center text-sm-end align-self-end">
+                    <div className="card-body pb-0 px-0 px-md-4">
+                      <img
+                        src="/assets/img/illustrations/man-with-laptop.png"
+                        height={138}
+                        alt="Admin workspace illustration"
+                        style={{ maxWidth: "100%", height: "auto", maxHeight: 145 }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div className="cs-metric-cell">
-              <div className="cs-metric-label">P1 Urgent</div>
-              <div className="cs-metric-value text-danger">{p1UrgentCount}</div>
-              <div className="cs-metric-sub">Priority review</div>
-            </div>
-            <div className="cs-metric-cell">
-              <div className="cs-metric-label">Approved Events</div>
-              <div className="cs-metric-value text-success">{approvedEvents.length}</div>
-              <div className="cs-metric-sub">RA 8792 sealed</div>
-            </div>
-            <div className="cs-metric-cell">
-              <div className="cs-metric-label">Facilitators</div>
-              <div className="cs-metric-value">{facilitatorAccounts.length}</div>
-              <div className="cs-metric-sub">School-issued accounts</div>
+
+            <div className="col-lg-4">
+              <div className="row g-3 h-100">
+                <div className="col-6">
+                  <div className="card h-100">
+                    <div className="card-body p-3">
+                      <div className="d-flex align-items-center justify-content-between mb-2">
+                        <img
+                          src="/assets/img/icons/unicons/wallet-info.png"
+                          alt=""
+                          width={32}
+                          height={32}
+                          className="rounded"
+                        />
+                        <span className="badge bg-label-primary">Queue</span>
+                      </div>
+                      <span className="d-block small text-muted mb-1">Pending Review</span>
+                      <div className="h4 mb-0 fw-bold tabular-nums">
+                        {pendingReviewEvents.length}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div className="col-6">
+                  <div className="card h-100">
+                    <div className="card-body p-3">
+                      <div className="d-flex align-items-center justify-content-between mb-2">
+                        <img
+                          src="/assets/img/icons/unicons/cc-primary.png"
+                          alt=""
+                          width={32}
+                          height={32}
+                          className="rounded"
+                        />
+                        <span className="badge bg-label-danger">Urgent</span>
+                      </div>
+                      <span className="d-block small text-muted mb-1">P1 Urgent</span>
+                      <div className="h4 mb-0 fw-bold tabular-nums text-danger">
+                        {p1UrgentCount}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div className="col-6">
+                  <div className="card h-100">
+                    <div className="card-body p-3">
+                      <div className="d-flex align-items-center justify-content-between mb-2">
+                        <img
+                          src="/assets/img/icons/unicons/chart-success.png"
+                          alt=""
+                          width={32}
+                          height={32}
+                          className="rounded"
+                        />
+                        <span className="badge bg-label-success">Sealed</span>
+                      </div>
+                      <span className="d-block small text-muted mb-1">Approved</span>
+                      <div className="h4 mb-0 fw-bold tabular-nums">{approvedEvents.length}</div>
+                    </div>
+                  </div>
+                </div>
+                <div className="col-6">
+                  <div className="card h-100">
+                    <div className="card-body p-3">
+                      <div className="d-flex align-items-center justify-content-between mb-2">
+                        <img
+                          src="/assets/img/icons/unicons/chart.png"
+                          alt=""
+                          width={32}
+                          height={32}
+                          className="rounded"
+                        />
+                        <span className="badge bg-label-secondary">Active</span>
+                      </div>
+                      <span className="d-block small text-muted mb-1">Facilitators</span>
+                      <div className="h4 mb-0 fw-bold tabular-nums">
+                        {facilitatorAccounts.length}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1226,10 +1339,7 @@ export function CoordinatorInterface({
             <div className="col-lg-7">
               <div className="card h-100">
                 <div className="card-header">
-                  <h2 className="h5 card-title mb-0">
-                    <i className="bi bi-megaphone me-2 text-primary" aria-hidden="true" />
-                    Broadcast Facilitator Announcement
-                  </h2>
+                  <h2 className="h5 card-title mb-0">Broadcast Facilitator Announcement</h2>
                 </div>
                 <div className="card-body">
                   <form
@@ -2607,33 +2717,37 @@ export function CoordinatorInterface({
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredFacilitators.map((acc) => (
-                        <tr key={acc.id}>
-                          <td className="font-monospace small text-muted">{acc.id}</td>
-                          <td>
-                            <div className="d-flex align-items-center gap-2">
-                              <span
-                                className="rounded-circle bg-primary bg-opacity-10 text-primary fw-semibold d-inline-flex align-items-center justify-content-center flex-shrink-0"
-                                style={{ width: 32, height: 32, fontSize: "0.75rem" }}
-                              >
-                                {getInitials(acc.full_name)}
-                              </span>
-                              <span className="fw-medium small">{acc.full_name}</span>
-                            </div>
-                          </td>
-                          <td className="small text-muted">{acc.email}</td>
-                          <td className="small fw-medium text-primary">{acc.organization}</td>
-                          <td className="small text-muted">
-                            {acc.proposalsCount} proposal{acc.proposalsCount === 1 ? "" : "s"} &middot;{" "}
-                            {acc.last_active}
-                          </td>
-                          <td>
-                            <span className="badge bg-success bg-opacity-10 text-success border border-success-subtle">
-                              {acc.status}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
+                      {filteredFacilitators.map((acc, idx) => {
+                        const avatarFiles = ["1.png", "5.png", "6.png", "7.png"];
+                        const rowAvatar = `/assets/img/avatars/${avatarFiles[idx % avatarFiles.length]}`;
+                        return (
+                          <tr key={acc.id}>
+                            <td className="font-monospace small text-muted">{acc.id}</td>
+                            <td>
+                              <div className="d-flex align-items-center gap-2">
+                                <img
+                                  src={rowAvatar}
+                                  alt={acc.full_name}
+                                  width={32}
+                                  height={32}
+                                  className="rounded-circle flex-shrink-0"
+                                  style={{ objectFit: "cover" }}
+                                />
+                                <span className="fw-medium small text-heading">{acc.full_name}</span>
+                              </div>
+                            </td>
+                            <td className="small text-muted">{acc.email}</td>
+                            <td className="small fw-medium text-primary">{acc.organization}</td>
+                            <td className="small text-muted">
+                              {acc.proposalsCount} proposal{acc.proposalsCount === 1 ? "" : "s"} &middot;{" "}
+                              {acc.last_active}
+                            </td>
+                            <td>
+                              <span className="badge bg-label-success">{acc.status}</span>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

@@ -69,12 +69,12 @@ function StatusBadge({ status }: { status?: string }) {
   const s = (status || "pending").toLowerCase().trim();
   const cls =
     s === "approved" || s === "completed"
-      ? "bg-success bg-opacity-10 text-success border border-success-subtle"
+      ? "bg-label-success"
       : s === "needs_revision" || s === "revision"
-      ? "bg-warning bg-opacity-25 text-warning-emphasis border border-warning-subtle"
+      ? "bg-label-warning"
       : s === "rejected"
-      ? "bg-danger bg-opacity-10 text-danger border border-danger-subtle"
-      : "bg-primary bg-opacity-10 text-primary border border-primary-subtle";
+      ? "bg-label-danger"
+      : "bg-label-primary";
   const label = s === "needs_revision" || s === "revision" ? "Needs Revision" : s;
   return <span className={`badge text-capitalize ${cls}`}>{label}</span>;
 }
@@ -767,27 +767,141 @@ export function FacilitatorInterface({
             </div>
           </div>
 
-          {/* 2. Unified 1px Hairline Metric Strip (replaces 4-box icon-tile cards) */}
-          <div className="cs-metric-strip" aria-label="Proposal summary">
-            <div className="cs-metric-cell">
-              <div className="cs-metric-label">Total Proposals</div>
-              <div className="cs-metric-value">{events.length}</div>
-              <div className="cs-metric-sub">All submissions</div>
+          {/* 2. Authentic Sneat 8/4 Overview Row (Real Sneat Illustration + Unicons KPI Cards) */}
+          <div className="row g-4">
+            <div className="col-lg-8">
+              <div className="card h-100">
+                <div className="d-flex align-items-center row h-100">
+                  <div className="col-sm-7">
+                    <div className="card-body">
+                      <h2 className="card-title text-primary mb-2">
+                        {currentUser?.organization || "Student Organization"} Clearance Hub
+                      </h2>
+                      <p className="mb-3 small text-muted">
+                        You have{" "}
+                        <span className="fw-semibold text-heading tabular-nums">
+                          {approvedCount} approved
+                        </span>
+                        ,{" "}
+                        <span className="fw-semibold text-heading tabular-nums">
+                          {pendingCount} pending
+                        </span>
+                        , and{" "}
+                        <span className="fw-semibold text-heading tabular-nums">
+                          {revisionEvents.length} revision
+                        </span>{" "}
+                        proposal{events.length === 1 ? "" : "s"} in the APC clearance workflow.
+                      </p>
+                      <div className="d-flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            resetForm();
+                            setActiveNav("submit");
+                          }}
+                          className="btn btn-sm btn-primary"
+                        >
+                          Submit Proposal
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveNav("submitted")}
+                          className="btn btn-sm btn-outline-primary"
+                        >
+                          View Submissions
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="col-sm-5 text-center text-sm-end align-self-end">
+                    <div className="card-body pb-0 px-0 px-md-4">
+                      <img
+                        src="/assets/img/illustrations/man-with-laptop.png"
+                        height={138}
+                        alt="Facilitator workspace illustration"
+                        style={{ maxWidth: "100%", height: "auto", maxHeight: 145 }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div className="cs-metric-cell">
-              <div className="cs-metric-label">Approved</div>
-              <div className="cs-metric-value text-success">{approvedCount}</div>
-              <div className="cs-metric-sub">RA 8792 endorsed</div>
-            </div>
-            <div className="cs-metric-cell">
-              <div className="cs-metric-label">Pending Review</div>
-              <div className="cs-metric-value">{pendingCount}</div>
-              <div className="cs-metric-sub">In clearance queue</div>
-            </div>
-            <div className="cs-metric-cell">
-              <div className="cs-metric-label">Needs Revision</div>
-              <div className="cs-metric-value text-warning-emphasis">{revisionEvents.length}</div>
-              <div className="cs-metric-sub">Action required</div>
+
+            <div className="col-lg-4">
+              <div className="row g-3 h-100">
+                <div className="col-6">
+                  <div className="card h-100">
+                    <div className="card-body p-3">
+                      <div className="d-flex align-items-center justify-content-between mb-2">
+                        <img
+                          src="/assets/img/icons/unicons/chart-success.png"
+                          alt=""
+                          width={32}
+                          height={32}
+                          className="rounded"
+                        />
+                        <span className="badge bg-label-success">Endorsed</span>
+                      </div>
+                      <span className="d-block small text-muted mb-1">Approved</span>
+                      <div className="h4 mb-0 fw-bold tabular-nums">{approvedCount}</div>
+                    </div>
+                  </div>
+                </div>
+                <div className="col-6">
+                  <div className="card h-100">
+                    <div className="card-body p-3">
+                      <div className="d-flex align-items-center justify-content-between mb-2">
+                        <img
+                          src="/assets/img/icons/unicons/wallet-info.png"
+                          alt=""
+                          width={32}
+                          height={32}
+                          className="rounded"
+                        />
+                        <span className="badge bg-label-primary">Queue</span>
+                      </div>
+                      <span className="d-block small text-muted mb-1">Pending</span>
+                      <div className="h4 mb-0 fw-bold tabular-nums">{pendingCount}</div>
+                    </div>
+                  </div>
+                </div>
+                <div className="col-6">
+                  <div className="card h-100">
+                    <div className="card-body p-3">
+                      <div className="d-flex align-items-center justify-content-between mb-2">
+                        <img
+                          src="/assets/img/icons/unicons/cc-primary.png"
+                          alt=""
+                          width={32}
+                          height={32}
+                          className="rounded"
+                        />
+                        <span className="badge bg-label-warning">Action</span>
+                      </div>
+                      <span className="d-block small text-muted mb-1">Revisions</span>
+                      <div className="h4 mb-0 fw-bold tabular-nums">{revisionEvents.length}</div>
+                    </div>
+                  </div>
+                </div>
+                <div className="col-6">
+                  <div className="card h-100">
+                    <div className="card-body p-3">
+                      <div className="d-flex align-items-center justify-content-between mb-2">
+                        <img
+                          src="/assets/img/icons/unicons/chart.png"
+                          alt=""
+                          width={32}
+                          height={32}
+                          className="rounded"
+                        />
+                        <span className="badge bg-label-secondary">All</span>
+                      </div>
+                      <span className="d-block small text-muted mb-1">Total</span>
+                      <div className="h4 mb-0 fw-bold tabular-nums">{events.length}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 

@@ -1,0 +1,844 @@
+/* ==========================================================================
+   CampusSync — Sneat Bootstrap 5 Hand-Coded Admin Architecture
+   Adapted directly from themeselection/sneat-bootstrap-html-laravel-admin-template-free
+   with Asia Pacific College institutional blue (#1b3b6f) brand primary.
+   ========================================================================== */
+
+:root {
+  --bs-primary: #1b3b6f;
+  --bs-primary-rgb: 27, 59, 111;
+  --bs-secondary: #8592a3;
+  --bs-secondary-rgb: 133, 146, 163;
+  --bs-success: #28a745;
+  --bs-success-rgb: 40, 167, 69;
+  --bs-info: #03a9d4;
+  --bs-info-rgb: 3, 169, 212;
+  --bs-warning: #e09100;
+  --bs-warning-rgb: 224, 145, 0;
+  --bs-danger: #e53935;
+  --bs-danger-rgb: 229, 57, 53;
+
+  --bs-body-font-family: "Public Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --bs-font-monospace: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    monospace;
+  --bs-body-font-size: 0.9375rem;
+  --bs-body-line-height: 1.53;
+  --bs-body-color: #566a7f;
+  --bs-body-bg: #f5f5f9;
+  --bs-heading-color: #384551;
+  --bs-border-color: #e4e6e8;
+  --bs-link-color: #1b3b6f;
+  --bs-link-hover-color: #142d57;
+
+  --sneat-menu-width: 16.25rem;
+  --sneat-menu-collapsed-width: 5.25rem;
+  --sneat-navbar-height: 3.875rem;
+  --sneat-paper-bg: #ffffff;
+  --sneat-card-shadow: 0 0.125rem 0.375rem 0 rgba(34, 48, 62, 0.08);
+  --sneat-dropdown-shadow: 0 0.25rem 1rem rgba(34, 48, 62, 0.15);
+  --sneat-menu-shadow: 0 0.125rem 0.375rem 0 rgba(34, 48, 62, 0.08);
+  --sneat-navbar-shadow: 0 0.125rem 0.25rem rgba(161, 172, 184, 0.35);
+}
+
+html,
+body {
+  background-color: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  font-family: var(--bs-body-font-family);
+  overflow-x: clip;
+  min-height: 100%;
+  -webkit-font-smoothing: antialiased;
+}
+
+#root {
+  min-height: 100dvh;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+.h1,
+.h2,
+.h3,
+.h4,
+.h5,
+.h6 {
+  color: var(--bs-heading-color);
+  font-weight: 600;
+}
+
+.text-heading {
+  color: var(--bs-heading-color) !important;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* Primary button & form focus alignment with APC Navy */
+.btn-primary {
+  --bs-btn-bg: #1b3b6f;
+  --bs-btn-border-color: #1b3b6f;
+  --bs-btn-hover-bg: #152f59;
+  --bs-btn-hover-border-color: #152f59;
+  --bs-btn-active-bg: #112648;
+  --bs-btn-active-border-color: #112648;
+  --bs-btn-disabled-bg: #1b3b6f;
+  --bs-btn-disabled-border-color: #1b3b6f;
+  box-shadow: 0 0.125rem 0.25rem 0 rgba(27, 59, 111, 0.32);
+}
+
+.btn-outline-primary {
+  --bs-btn-color: #1b3b6f;
+  --bs-btn-border-color: #1b3b6f;
+  --bs-btn-hover-bg: #1b3b6f;
+  --bs-btn-hover-border-color: #1b3b6f;
+  --bs-btn-active-bg: #152f59;
+  --bs-btn-active-border-color: #152f59;
+}
+
+.btn {
+  font-weight: 500;
+  border-radius: 0.375rem;
+}
+
+.form-control,
+.form-select {
+  border-color: #d9dee3;
+  color: #384551;
+  border-radius: 0.375rem;
+  font-size: 0.9375rem;
+}
+
+.form-control:focus,
+.form-select:focus {
+  border-color: #1b3b6f;
+  box-shadow: 0 0.125rem 0.25rem rgba(27, 59, 111, 0.14);
+}
+
+.form-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #384551;
+  margin-bottom: 0.375rem;
+}
+
+.form-check-input:checked {
+  background-color: #1b3b6f;
+  border-color: #1b3b6f;
+}
+
+@media (max-width: 575.98px) {
+  .form-control,
+  .form-select {
+    font-size: 1rem;
+  }
+}
+
+/* ==========================================================================
+   Sneat Signature Soft Label Badges (.bg-label-*)
+   ========================================================================== */
+.bg-label-primary {
+  background-color: #e7eef8 !important;
+  color: #1b3b6f !important;
+}
+
+.bg-label-secondary {
+  background-color: #ebeef0 !important;
+  color: #646e78 !important;
+}
+
+.bg-label-success {
+  background-color: #e4f6e8 !important;
+  color: #1e7e34 !important;
+}
+
+.bg-label-warning {
+  background-color: #fff2d6 !important;
+  color: #b45309 !important;
+}
+
+.bg-label-danger {
+  background-color: #ffe0db !important;
+  color: #c62828 !important;
+}
+
+.bg-label-info {
+  background-color: #d7f5fc !important;
+  color: #02779e !important;
+}
+
+/* ==========================================================================
+   Sneat Cards & Tables
+   ========================================================================== */
+.card {
+  background-color: var(--sneat-paper-bg);
+  border: 0;
+  border-radius: 0.5rem;
+  box-shadow: var(--sneat-card-shadow);
+}
+
+.card-header {
+  background-color: transparent;
+  border-bottom: 1px solid #eceef1;
+  padding: 1.125rem 1.375rem;
+}
+
+.card-body {
+  padding: 1.375rem;
+}
+
+.card-footer {
+  background-color: transparent;
+  border-top: 1px solid #eceef1;
+  padding: 1rem 1.375rem;
+}
+
+.card-title {
+  color: var(--bs-heading-color);
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.table {
+  --bs-table-color: #566a7f;
+  --bs-table-border-color: #eceef1;
+  --bs-table-hover-bg: rgba(34, 48, 62, 0.03);
+}
+
+.table > thead th {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #697a8d;
+  background-color: #f9fafb;
+  border-bottom: 1px solid #e4e6e8;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+  white-space: nowrap;
+}
+
+.table > tbody td {
+  padding-top: 0.8rem;
+  padding-bottom: 0.8rem;
+  vertical-align: middle;
+}
+
+/* ==========================================================================
+   Sneat Layout Shell (Full-Height Vertical Menu + Detached Floating Navbar)
+   ========================================================================== */
+.layout-wrapper {
+  width: 100%;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.layout-container {
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 100dvh;
+}
+
+/* Full-height Sneat vertical sidebar */
+.layout-menu {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--sneat-menu-width);
+  background-color: var(--sneat-paper-bg);
+  box-shadow: var(--sneat-menu-shadow);
+  display: flex;
+  flex-direction: column;
+  z-index: 1080;
+  transition: width 0.25s ease, transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.layout-wrapper.layout-menu-collapsed .layout-menu {
+  width: var(--sneat-menu-collapsed-width);
+}
+
+.layout-menu .app-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 4rem;
+  padding: 0 1.25rem;
+  flex-shrink: 0;
+}
+
+.layout-menu .app-brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  text-decoration: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.layout-menu .app-brand-text {
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #384551;
+  white-space: nowrap;
+}
+
+.layout-wrapper.layout-menu-collapsed .layout-menu .app-brand-text,
+.layout-wrapper.layout-menu-collapsed .layout-menu .menu-header,
+.layout-wrapper.layout-menu-collapsed .layout-menu .menu-label,
+.layout-wrapper.layout-menu-collapsed .layout-menu .menu-badge,
+.layout-wrapper.layout-menu-collapsed .layout-menu .menu-footer-text {
+  display: none;
+}
+
+.layout-menu-toggle-btn {
+  position: absolute;
+  top: 1.125rem;
+  right: -0.875rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background-color: #1b3b6f;
+  color: #ffffff;
+  border: 4px solid #f5f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  box-shadow: 0 0.125rem 0.25rem rgba(34, 48, 62, 0.18);
+  transition: transform 0.2s ease, background-color 0.15s ease;
+}
+
+.layout-menu-toggle-btn:hover {
+  background-color: #142d57;
+}
+
+.layout-wrapper.layout-menu-collapsed .layout-menu-toggle-btn i {
+  transform: rotate(180deg);
+}
+
+.menu-inner {
+  list-style: none;
+  padding: 0.5rem 0 1rem;
+  margin: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.menu-inner::-webkit-scrollbar {
+  width: 4px;
+}
+
+.menu-inner::-webkit-scrollbar-thumb {
+  background-color: #d9dee3;
+  border-radius: 4px;
+}
+
+.menu-header {
+  position: relative;
+  margin: 1rem 0 0.375rem;
+  padding: 0.25rem 1.5rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #a1acb8;
+}
+
+.menu-header::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 0.875rem;
+  height: 1px;
+  background-color: #d9dee3;
+}
+
+.menu-item {
+  position: relative;
+  margin: 0.125rem 0;
+}
+
+.menu-link {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: calc(100% - 1.25rem);
+  margin: 0 0.625rem;
+  padding: 0.6rem 0.75rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: #566a7f;
+  font-size: 0.875rem;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.menu-link:hover {
+  background-color: rgba(34, 48, 62, 0.05);
+  color: #384551;
+}
+
+.menu-link .menu-icon {
+  font-size: 1.25rem;
+  line-height: 1;
+  flex-shrink: 0;
+  width: 1.375rem;
+  text-align: center;
+  color: inherit;
+}
+
+.menu-item.active > .menu-link {
+  background-color: rgba(27, 59, 111, 0.11);
+  color: #1b3b6f;
+  font-weight: 600;
+}
+
+.menu-item.active::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 0.2rem;
+  bottom: 0.2rem;
+  width: 0.25rem;
+  border-radius: 0.375rem 0 0 0.375rem;
+  background-color: #1b3b6f;
+}
+
+.layout-wrapper.layout-menu-collapsed .layout-menu .menu-link {
+  justify-content: center;
+  padding-inline: 0.5rem;
+}
+
+.menu-footer {
+  border-top: 1px solid #eceef1;
+  padding: 0.75rem;
+}
+
+/* Right Content Column */
+.layout-page {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding-left: var(--sneat-menu-width);
+  transition: padding-left 0.25s ease;
+}
+
+.layout-wrapper.layout-menu-collapsed .layout-page {
+  padding-left: var(--sneat-menu-collapsed-width);
+}
+
+/* Sneat Detached Floating Top Navbar */
+.layout-navbar {
+  position: sticky;
+  top: 0.75rem;
+  z-index: 1030;
+  margin: 0.75rem 1.5rem 0;
+  min-height: var(--sneat-navbar-height);
+  padding: 0.5rem 1.25rem;
+  background-color: rgba(255, 255, 255, 0.96);
+  border-radius: 0.5rem;
+  box-shadow: var(--sneat-navbar-shadow);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.layout-navbar-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 auto;
+  max-width: 26rem;
+}
+
+.layout-navbar-search .form-control {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding-left: 0.25rem;
+  font-size: 0.9375rem;
+}
+
+.layout-navbar-search .form-control:focus {
+  box-shadow: none;
+}
+
+/* Sneat Photographic Avatar + Online Status Dot */
+.sneat-avatar {
+  position: relative;
+  width: 2.375rem;
+  height: 2.375rem;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.sneat-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.sneat-avatar.avatar-online::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background-color: #71dd37;
+  box-shadow: 0 0 0 2px #ffffff;
+}
+
+.dropdown-menu {
+  border: 0;
+  border-radius: 0.5rem;
+  box-shadow: var(--sneat-dropdown-shadow);
+  padding: 0.5rem 0;
+}
+
+.dropdown-item {
+  padding: 0.5rem 1.125rem;
+  font-size: 0.9rem;
+  color: #566a7f;
+}
+
+.dropdown-item:hover {
+  background-color: rgba(34, 48, 62, 0.04);
+  color: #384551;
+}
+
+/* Content Wrapper & Footer */
+.content-wrapper {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.container-p-y {
+  padding: 1.5rem 1.5rem 1.75rem;
+}
+
+.content-footer {
+  margin-top: auto;
+  padding: 0.875rem 1.5rem;
+  font-size: 0.8125rem;
+  color: #8592a3;
+}
+
+/* Mobile Responsive (< 1200px) — Full-Height Drawer Over Clean Overlay */
+.layout-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background-color: rgba(34, 48, 62, 0.45);
+  z-index: 1070;
+}
+
+.layout-overlay.show {
+  display: block;
+}
+
+@media (max-width: 1199.98px) {
+  .layout-menu {
+    transform: translateX(-100%);
+    width: var(--sneat-menu-width) !important;
+  }
+
+  .layout-menu.show {
+    transform: translateX(0);
+    box-shadow: 0 0.5rem 1.5rem rgba(34, 48, 62, 0.25);
+  }
+
+  .layout-menu-toggle-btn {
+    display: none;
+  }
+
+  .layout-page,
+  .layout-wrapper.layout-menu-collapsed .layout-page {
+    padding-left: 0;
+  }
+
+  .layout-navbar {
+    margin: 0.75rem 1rem 0;
+    padding: 0.5rem 0.875rem;
+  }
+
+  .container-p-y {
+    padding: 1.25rem 1rem 1.5rem;
+  }
+
+  .content-footer {
+    padding: 0.875rem 1rem;
+  }
+}
+
+/* ==========================================================================
+   Sneat Authentic Centered Authentication Page (page-auth.scss)
+   ========================================================================== */
+.authentication-wrapper {
+  display: flex;
+  flex-basis: 100%;
+  min-height: 100dvh;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background-color: #f5f5f9;
+}
+
+.authentication-inner {
+  width: 100%;
+  max-width: 410px;
+  position: relative;
+}
+
+.authentication-inner::before {
+  content: "";
+  position: absolute;
+  top: -36px;
+  right: -36px;
+  width: 148px;
+  height: 148px;
+  background-image: radial-gradient(rgba(27, 59, 111, 0.22) 2px, transparent 2px);
+  background-size: 16px 16px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.authentication-inner::after {
+  content: "";
+  position: absolute;
+  bottom: -32px;
+  left: -32px;
+  width: 132px;
+  height: 132px;
+  border: 2px dashed rgba(27, 59, 111, 0.16);
+  border-radius: 0.75rem;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.authentication-inner > .card {
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 0.25rem 1rem rgba(34, 48, 62, 0.1);
+}
+
+@media (max-width: 575.98px) {
+  .authentication-inner::before,
+  .authentication-inner::after {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   CampusSync Domain Helpers (Metric Strip, Notice Rail, Dropzone, Modals)
+   ========================================================================== */
+.cs-metric-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background-color: var(--sneat-paper-bg);
+  border-radius: 0.5rem;
+  box-shadow: var(--sneat-card-shadow);
+  overflow: hidden;
+}
+
+@media (min-width: 992px) {
+  .cs-metric-strip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.cs-metric-cell {
+  padding: 1.125rem 1.25rem;
+  border-bottom: 1px solid #eceef1;
+  border-right: 1px solid #eceef1;
+  min-width: 0;
+}
+
+.cs-metric-cell:nth-child(2n) {
+  border-right: 0;
+}
+
+.cs-metric-cell:nth-last-child(-n + 2) {
+  border-bottom: 0;
+}
+
+@media (min-width: 992px) {
+  .cs-metric-cell {
+    border-bottom: 0;
+    border-right: 1px solid #eceef1;
+  }
+
+  .cs-metric-cell:nth-child(2n) {
+    border-right: 1px solid #eceef1;
+  }
+
+  .cs-metric-cell:last-child {
+    border-right: 0;
+  }
+}
+
+.cs-metric-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #8592a3;
+  margin-bottom: 0.375rem;
+}
+
+.cs-metric-value {
+  font-size: 1.625rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #384551;
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-metric-value-sm {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #384551;
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-metric-sub {
+  font-size: 0.78rem;
+  color: #8592a3;
+  margin-top: 0.25rem;
+}
+
+.cs-notice-featured {
+  background-color: #f8f9fb;
+  border: 1px solid #e4e6e8;
+  border-left: 4px solid #1b3b6f;
+  border-radius: 0.375rem;
+  padding: 0.9rem 1.1rem;
+}
+
+.metis-dropzone {
+  border: 1.5px dashed #c8cfd6;
+  border-radius: 0.5rem;
+  background-color: #fafbfc;
+  padding: 1.5rem 1rem;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.metis-dropzone:hover {
+  border-color: #1b3b6f;
+  background-color: rgba(27, 59, 111, 0.03);
+}
+
+.metis-react-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1090;
+  background-color: rgba(34, 48, 62, 0.52);
+  overflow-y: auto;
+  padding: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.metis-react-modal-backdrop .modal-dialog {
+  margin: auto;
+  width: 100%;
+}
+
+.metis-react-modal-backdrop .modal-content {
+  border: 0;
+  border-radius: 0.5rem;
+  box-shadow: 0 0.5rem 2rem rgba(34, 48, 62, 0.24);
+}
+
+.metis-sticky-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  background-color: #ffffff;
+  border-top: 1px solid #eceef1;
+}
+
+.icon-spin {
+  animation: sneat-spin 0.9s linear infinite;
+}
+
+@keyframes sneat-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Sneat activity list for announcements feed */
+.activity-feed .activity-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid #eceef1;
+}
+
+.activity-feed .activity-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.activity-feed .activity-icon {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.375rem;
+  background-color: #e7eef8;
+  color: #1b3b6f;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.activity-feed .activity-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+}
+
+.skip-link:focus {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 2000;
+  background: #1b3b6f;
+  color: #fff;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+}
