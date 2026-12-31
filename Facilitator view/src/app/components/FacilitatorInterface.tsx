@@ -732,6 +732,54 @@ export function FacilitatorInterface({
     });
   };
 
+  const classifyNoticeStyle = (ann: AnnouncementItem, isPinnedTop: boolean) => {
+    const text = `${ann.title} ${ann.content}`.toLowerCase();
+    const isPolicy = ann.id < 0;
+    if (isPinnedTop && !isPolicy) {
+      return {
+        toneClass: "tone-priority",
+        tagClass: "tag-priority",
+        tagLabel: "Pinned",
+        categoryLabel: "Priority Broadcast",
+        sourceLabel: "Student Activities Office",
+      };
+    }
+    if (/(waiver|liability|safety|off-campus|emergency|urgent)/.test(text)) {
+      return {
+        toneClass: "tone-amber",
+        tagClass: "tag-amber",
+        tagLabel: "Safety & Waiver",
+        categoryLabel: "Safety & Liability Policy",
+        sourceLabel: isPolicy ? "APC SAO Policy" : "Student Activities Office",
+      };
+    }
+    if (/(cutoff|deadline|submission|apf|clearance|policy|reminder)/.test(text)) {
+      return {
+        toneClass: "tone-teal",
+        tagClass: "tag-teal",
+        tagLabel: isPolicy ? "Clearance Policy" : "Clearance Update",
+        categoryLabel: isPolicy ? "Compliance Policy" : "Clearance Update",
+        sourceLabel: isPolicy ? "APC SAO Policy" : "Student Activities Office",
+      };
+    }
+    if (/(calendar|schedule|exam|holiday|venue|hall|facility|room)/.test(text)) {
+      return {
+        toneClass: "tone-green",
+        tagClass: "tag-green",
+        tagLabel: "Campus Schedule",
+        categoryLabel: "Campus & Venue Notice",
+        sourceLabel: isPolicy ? "APC Registrar / SAO" : "Student Activities Office",
+      };
+    }
+    return {
+      toneClass: "tone-broadcast",
+      tagClass: "tag-broadcast",
+      tagLabel: "Broadcast",
+      categoryLabel: "Institutional Broadcast",
+      sourceLabel: "Student Activities Office",
+    };
+  };
+
   return (
     <MetisShell
       portalLabel="Facilitator Portal"
@@ -792,13 +840,15 @@ export function FacilitatorInterface({
           <section className="cdesk-board" aria-label="Announcements noticeboard">
             <div className="cdesk-board-header">
               <div className="cdesk-board-heading">
-                <img
-                  src="/assets/img/cdesk-megaphone.svg"
-                  alt=""
-                  width={24}
-                  height={24}
-                  className="cdesk-board-icon"
-                />
+                <span className="cdesk-board-icon-wrap" aria-hidden="true">
+                  <img
+                    src="/assets/img/cdesk-megaphone.svg"
+                    alt=""
+                    width={20}
+                    height={20}
+                    className="cdesk-board-icon"
+                  />
+                </span>
                 <div className="min-w-0">
                   <div className="d-flex align-items-center gap-2">
                     <h2 className="cdesk-board-title">Announcements</h2>
@@ -818,7 +868,7 @@ export function FacilitatorInterface({
                 <div className="cdesk-filter-group" role="group" aria-label="Filter announcements">
                   <button
                     type="button"
-                    className={`cdesk-filter-btn${noticeFilter === "all" ? " active" : ""}`}
+                    className={`cdesk-filter-btn filter-all${noticeFilter === "all" ? " active" : ""}`}
                     onClick={() => {
                       setNoticeFilter("all");
                       setNoticePage(1);
@@ -828,7 +878,9 @@ export function FacilitatorInterface({
                   </button>
                   <button
                     type="button"
-                    className={`cdesk-filter-btn${noticeFilter === "broadcast" ? " active" : ""}`}
+                    className={`cdesk-filter-btn filter-broadcast${
+                      noticeFilter === "broadcast" ? " active" : ""
+                    }`}
                     onClick={() => {
                       setNoticeFilter("broadcast");
                       setNoticePage(1);
@@ -838,7 +890,9 @@ export function FacilitatorInterface({
                   </button>
                   <button
                     type="button"
-                    className={`cdesk-filter-btn${noticeFilter === "policy" ? " active" : ""}`}
+                    className={`cdesk-filter-btn filter-policy${
+                      noticeFilter === "policy" ? " active" : ""
+                    }`}
                     onClick={() => {
                       setNoticeFilter("policy");
                       setNoticePage(1);
@@ -894,43 +948,31 @@ export function FacilitatorInterface({
                   const isPolicy = ann.id < 0;
                   const isPinnedTop =
                     safeNoticePage === 1 && idx === 0 && !noticeSearch && noticeFilter === "all";
-                  const toneClass = isPolicy
-                    ? "tone-policy"
-                    : isPinnedTop
-                    ? "tone-priority"
-                    : "tone-broadcast";
-                  const tagClass = isPolicy
-                    ? "tag-policy"
-                    : isPinnedTop
-                    ? "tag-priority"
-                    : "tag-broadcast";
-                  const tagLabel = isPolicy
-                    ? "Policy"
-                    : isPinnedTop
-                    ? "Pinned"
-                    : "Broadcast";
+                  const styleMeta = classifyNoticeStyle(ann, isPinnedTop);
                   const isRead = Boolean(readNoticeMap[ann.id]);
 
                   return (
                     <button
                       key={ann.id}
                       type="button"
-                      className={`cdesk-notice-row ${toneClass}${isRead ? " is-read" : ""}`}
+                      className={`cdesk-notice-row ${styleMeta.toneClass}${isRead ? " is-read" : ""}`}
                       onClick={() => openNoticeDetail(ann)}
                     >
                       <div className="cdesk-notice-main">
                         <div className="cdesk-notice-headline">
-                          <span className={`cdesk-notice-tag ${tagClass}`}>{tagLabel}</span>
+                          <span className={`cdesk-notice-tag ${styleMeta.tagClass}`}>
+                            {styleMeta.tagLabel}
+                          </span>
                           <span className="cdesk-notice-title">{ann.title}</span>
                           <span className="cdesk-notice-author">
-                            from {isPolicy ? "APC SAO Policy" : "Student Activities Office"}
+                            from {styleMeta.sourceLabel}
                           </span>
                           {isPinnedTop && (
                             <img
                               src="/assets/img/cdesk-pin.svg"
                               alt="Pinned notice"
-                              width={13}
-                              height={13}
+                              width={14}
+                              height={14}
                               className="cdesk-pin-icon"
                             />
                           )}
@@ -944,7 +986,7 @@ export function FacilitatorInterface({
                             {isPolicy ? "Standing Notice" : `Posted: ${ann.created_at}`}
                           </span>
                           <span className={`cdesk-read-flag${isRead ? " is-read" : ""}`}>
-                            {isRead ? "Read" : "Unread"}
+                            {isRead ? "✓ Read" : "Unread"}
                           </span>
                         </div>
                         <span className="cdesk-row-action-icon" aria-hidden="true">
@@ -2321,110 +2363,123 @@ export function FacilitatorInterface({
         </div>
       )}
 
-      {/* CDESK Record Detail Modal for reading full announcement */}
-      {selectedAnnouncement && (
-        <div
-          className="metis-react-modal-backdrop cdesk-detail-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="cdesk-notice-detail-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSelectedAnnouncement(null);
-          }}
-        >
-          <div className="modal-dialog modal-dialog-centered modal-lg">
-            <div className="modal-content">
-              <div className="modal-header py-3">
-                <div className="d-flex align-items-center gap-2 min-w-0">
-                  <img
-                    src="/assets/img/cdesk-megaphone.svg"
-                    alt=""
-                    width={20}
-                    height={20}
-                    className="cdesk-board-icon"
+      {/* CDESK Record Detail Modal for reading full announcement (100% opaque, color-coded) */}
+      {selectedAnnouncement && (() => {
+        const detailStyle = classifyNoticeStyle(
+          selectedAnnouncement,
+          announcements[0]?.id === selectedAnnouncement.id && selectedAnnouncement.id > 0
+        );
+        return (
+          <div
+            className={`metis-react-modal-backdrop cdesk-detail-modal ${detailStyle.toneClass}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cdesk-notice-detail-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setSelectedAnnouncement(null);
+            }}
+          >
+            <div className="modal-dialog modal-dialog-centered modal-lg">
+              <div className="modal-content">
+                <div className="modal-header">
+                  <div className="d-flex align-items-center gap-2 min-w-0">
+                    <span className="cdesk-board-icon-wrap" aria-hidden="true">
+                      <img
+                        src="/assets/img/cdesk-megaphone.svg"
+                        alt=""
+                        width={18}
+                        height={18}
+                        className="cdesk-board-icon"
+                      />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="d-flex align-items-center gap-2 mb-1">
+                        <span className={`cdesk-notice-tag ${detailStyle.tagClass}`}>
+                          {detailStyle.tagLabel}
+                        </span>
+                        <small className="text-muted tabular-nums">
+                          {selectedAnnouncement.id > 0
+                            ? `Notice #${selectedAnnouncement.id}`
+                            : "Standing Policy"}
+                        </small>
+                      </div>
+                      <h2
+                        id="cdesk-notice-detail-title"
+                        className="modal-title h6 mb-0 fw-semibold"
+                      >
+                        {selectedAnnouncement.title}
+                      </h2>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-close flex-shrink-0"
+                    aria-label="Close notice detail"
+                    onClick={() => setSelectedAnnouncement(null)}
                   />
-                  <h2
-                    id="cdesk-notice-detail-title"
-                    className="modal-title h6 mb-0 fw-semibold text-truncate"
-                  >
-                    {selectedAnnouncement.id > 0
-                      ? `Notice #${selectedAnnouncement.id} : ${selectedAnnouncement.title}`
-                      : `Policy Notice : ${selectedAnnouncement.title}`}
-                  </h2>
                 </div>
-                <button
-                  type="button"
-                  className="btn-close"
-                  aria-label="Close notice detail"
-                  onClick={() => setSelectedAnnouncement(null)}
-                />
-              </div>
-              <div className="modal-body d-flex flex-column gap-3">
-                <div className="row g-2">
-                  <div className="col-sm-6">
-                    <div className="cdesk-detail-label">Source Office</div>
-                    <div className="cdesk-detail-field">
-                      {selectedAnnouncement.id < 0
-                        ? "APC Student Activities Office (Standing Policy)"
-                        : "Student Activities Office / Department Heads"}
+                <div className="modal-body d-flex flex-column gap-3">
+                  <div className="row g-2">
+                    <div className="col-sm-5">
+                      <div className="cdesk-detail-label">Source Office</div>
+                      <div className="cdesk-detail-field">{detailStyle.sourceLabel}</div>
+                    </div>
+                    <div className="col-sm-4">
+                      <div className="cdesk-detail-label">Category</div>
+                      <div className="cdesk-detail-field">{detailStyle.categoryLabel}</div>
+                    </div>
+                    <div className="col-sm-3">
+                      <div className="cdesk-detail-label">Published</div>
+                      <div className="cdesk-detail-field tabular-nums">
+                        {selectedAnnouncement.created_at}
+                      </div>
                     </div>
                   </div>
-                  <div className="col-sm-3">
-                    <div className="cdesk-detail-label">Category</div>
-                    <div className="cdesk-detail-field">
-                      {selectedAnnouncement.id < 0 ? "Compliance Policy" : "Institutional Broadcast"}
-                    </div>
-                  </div>
-                  <div className="col-sm-3">
-                    <div className="cdesk-detail-label">Published</div>
-                    <div className="cdesk-detail-field tabular-nums">
-                      {selectedAnnouncement.created_at}
-                    </div>
-                  </div>
-                </div>
 
-                <div>
-                  <div className="cdesk-detail-label">Announcement Message</div>
-                  <div
-                    className="cdesk-detail-field"
-                    style={{ whiteSpace: "pre-line", lineHeight: 1.6, minHeight: "5.5rem" }}
-                  >
-                    {selectedAnnouncement.content}
+                  <div>
+                    <div className="cdesk-detail-label">Announcement Message</div>
+                    <div className="cdesk-detail-message">{selectedAnnouncement.content}</div>
+                  </div>
+
+                  <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top small text-muted">
+                    <span>
+                      Read status:{" "}
+                      <strong
+                        className={
+                          readNoticeMap[selectedAnnouncement.id]
+                            ? "text-success"
+                            : "text-warning-emphasis"
+                        }
+                      >
+                        {readNoticeMap[selectedAnnouncement.id]
+                          ? `✓ Read (${readNoticeMap[selectedAnnouncement.id]})`
+                          : "Unread"}
+                      </strong>
+                    </span>
+                    <span>Audience: All Activity Facilitators</span>
                   </div>
                 </div>
-
-                <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-1 border-top small text-muted">
-                  <span>
-                    Read status:{" "}
-                    <strong className="text-heading">
-                      {readNoticeMap[selectedAnnouncement.id]
-                        ? `Read (${readNoticeMap[selectedAnnouncement.id]})`
-                        : "Unread"}
-                    </strong>
-                  </span>
-                  <span>Audience: All Activity Facilitators</span>
+                <div className="modal-footer">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-secondary"
+                    onClick={() => toggleNoticeReadState(selectedAnnouncement.id)}
+                  >
+                    {readNoticeMap[selectedAnnouncement.id] ? "Mark as Unread" : "Mark as Read"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => setSelectedAnnouncement(null)}
+                  >
+                    Close
+                  </button>
                 </div>
-              </div>
-              <div className="modal-footer py-2">
-                <button
-                  type="button"
-                  className="btn btn-sm btn-outline-secondary"
-                  onClick={() => toggleNoticeReadState(selectedAnnouncement.id)}
-                >
-                  {readNoticeMap[selectedAnnouncement.id] ? "Mark as Unread" : "Mark as Read"}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-primary"
-                  onClick={() => setSelectedAnnouncement(null)}
-                >
-                  Close
-                </button>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </MetisShell>
   );
 }
