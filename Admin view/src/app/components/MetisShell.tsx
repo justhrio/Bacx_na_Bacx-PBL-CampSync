@@ -105,6 +105,11 @@ export function MetisShell({
   const [theme, setTheme] = useState<"light" | "dark">(readStoredTheme);
   const [quickQuery, setQuickQuery] = useState("");
   const [quickFocused, setQuickFocused] = useState(false);
+  const [railFlyout, setRailFlyout] = useState<{
+    itemId: string;
+    top: number;
+    left: number;
+  } | null>(null);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
     navItems.forEach((item) => {
@@ -119,6 +124,8 @@ export function MetisShell({
   const searchWrapRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const mobileSearchInputRef = useRef<HTMLInputElement>(null);
+  const flyoutRef = useRef<HTMLDivElement>(null);
+  const flyoutCloseTimerRef = useRef<number | null>(null);
 
   const flatNavTargets = useMemo(() => {
     const targets: Array<{ id: string; label: string; group?: string }> = [];
@@ -238,19 +245,75 @@ export function MetisShell({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [mobileDrawerMode]);
 
+  useEffect(() => {
+    if (!railFlyout) return;
+    const handleMouseDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        flyoutRef.current?.contains(target) ||
+        target?.closest(`[data-rail-group="${railFlyout.itemId}"]`)
+      ) {
+        return;
+      }
+      setRailFlyout(null);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setRailFlyout(null);
+    };
+    document.addEventListener("mousedown", handleMouseDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleMouseDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [railFlyout]);
+
   const isMobileMenuOpen = isMobileViewport && mobileDrawerMode !== "closed";
   const isShowingIconsOnly = isMobileViewport
     ? mobileDrawerMode === "icons"
     : sidebarCollapsed;
 
+  useEffect(() => {
+    if (!isShowingIconsOnly) {
+      setRailFlyout(null);
+    }
+  }, [isShowingIconsOnly]);
+
+  const clearFlyoutTimer = () => {
+    if (flyoutCloseTimerRef.current !== null) {
+      window.clearTimeout(flyoutCloseTimerRef.current);
+      flyoutCloseTimerRef.current = null;
+    }
+  };
+
+  const scheduleFlyoutClose = () => {
+    clearFlyoutTimer();
+    flyoutCloseTimerRef.current = window.setTimeout(() => {
+      setRailFlyout(null);
+    }, 150);
+  };
+
+  const openFlyoutForButton = (itemId: string, buttonEl: HTMLElement) => {
+    clearFlyoutTimer();
+    const rect = buttonEl.getBoundingClientRect();
+    const maxTop = Math.max(60, window.innerHeight - 200);
+    setRailFlyout({
+      itemId,
+      top: Math.min(rect.top, maxTop),
+      left: rect.right + 8,
+    });
+  };
+
   const handleSelectNavItem = (id: string) => {
     onSelectNav(id);
+    setRailFlyout(null);
     setQuickQuery("");
     setQuickFocused(false);
     setMobileSearchOpen(false);
   };
 
   const handleBurgerClick = () => {
+    setRailFlyout(null);
     const mobile =
       typeof window !== "undefined" && window.matchMedia("(max-width: 1199.98px)").matches;
     if (mobile !== isMobileViewport) setIsMobileViewport(mobile);
@@ -262,6 +325,7 @@ export function MetisShell({
   };
 
   const handleSidebarExpandToggle = () => {
+    setRailFlyout(null);
     const mobile =
       typeof window !== "undefined" && window.matchMedia("(max-width: 1199.98px)").matches;
     if (mobile !== isMobileViewport) setIsMobileViewport(mobile);
@@ -599,22 +663,42 @@ export function MetisShell({
                   <li
                     className={`menu-item${isActive ? " active" : ""}${
                       hasChildren ? " has-sub" : ""
-                    }${isOpen ? " open" : ""}${hasActiveChild ? " has-active-child" : ""}`}
+                    }${isOpen ? " open" : ""}${hasActiveChild ? " has-active-child" : ""}${
+                      railFlyout?.itemId === item.id ? " flyout-open" : ""
+                    }`}
                   >
                     <button
                       type="button"
                       className="menu-link"
+                      data-rail-group={hasChildren ? item.id : undefined}
                       aria-current={isActive ? "page" : undefined}
-                      aria-expanded={hasChildren ? isOpen : undefined}
+                      aria-expanded={
+                        hasChildren
+                          ? isShowingIconsOnly
+                            ? railFlyout?.itemId === item.id
+                            : isOpen
+                          : undefined
+                      }
+                      aria-haspopup={hasChildren && isShowingIconsOnly ? "menu" : undefined}
                       title={isShowingIconsOnly ? item.label : undefined}
-                      onClick={() => {
+                      onMouseEnter={(e) => {
+                        if (hasChildren && isShowingIconsOnly) {
+                          openFlyoutForButton(item.id, e.currentTarget);
+                        }
+                      }}
+                      onMouseLeave={() => {
+                        if (hasChildren && isShowingIconsOnly) {
+                          scheduleFlyoutClose();
+                        }
+                      }}
+                      onClick={(e) => {
                         if (hasChildren) {
-                          if (isMobileViewport && mobileDrawerMode === "icons") {
-                            setMobileDrawerMode("expanded");
-                            setOpenGroups((prev) => ({ ...prev, [item.id]: true }));
-                          } else if (!isMobileViewport && sidebarCollapsed) {
-                            setSidebarCollapsed(false);
-                            setOpenGroups((prev) => ({ ...prev, [item.id]: true }));
+                          if (isShowingIconsOnly) {
+                            if (railFlyout?.itemId === item.id) {
+                              setRailFlyout(null);
+                            } else {
+                              openFlyoutForButton(item.id, e.currentTarget);
+                            }
                           } else {
                             setOpenGroups((prev) => ({ ...prev, [item.id]: !prev[item.id] }));
                           }
@@ -627,6 +711,9 @@ export function MetisShell({
                         className={`menu-icon ${resolveMenuIconClass(item.icon)}`}
                         aria-hidden="true"
                       />
+                      {hasChildren && isShowingIconsOnly && (
+                        <i className="bx bx-chevron-right menu-rail-chevron" aria-hidden="true" />
+                      )}
                       <span className="menu-label text-truncate">{item.label}</span>
                       {hasBadge && (
                         <>
@@ -678,6 +765,46 @@ export function MetisShell({
             })}
           </ul>
         </aside>
+
+        {/* Twitch-style Pop-Out Flyout Menu for sidebar dropdown groups in icon-only rail mode */}
+        {isShowingIconsOnly &&
+          railFlyout &&
+          (() => {
+            const groupItem = navItems.find((n) => n.id === railFlyout.itemId);
+            if (!groupItem?.children?.length) return null;
+            return (
+              <div
+                ref={flyoutRef}
+                className="twitch-rail-flyout"
+                role="menu"
+                aria-label={groupItem.label}
+                style={{ top: railFlyout.top, left: railFlyout.left }}
+                onMouseEnter={clearFlyoutTimer}
+                onMouseLeave={scheduleFlyoutClose}
+              >
+                {groupItem.children.map((child) => {
+                  const childActive = child.id === activeNavId;
+                  return (
+                    <button
+                      key={child.id}
+                      type="button"
+                      role="menuitem"
+                      className={`twitch-rail-flyout-btn${childActive ? " active" : ""}`}
+                      aria-current={childActive ? "page" : undefined}
+                      onClick={() => handleSelectNavItem(child.id)}
+                    >
+                      <span>{child.label}</span>
+                      {child.badge !== undefined &&
+                        child.badge !== "" &&
+                        child.badge !== 0 && (
+                          <span className="metis-notif-badge ms-auto">{child.badge}</span>
+                        )}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })()}
 
         <div className="layout-page">
           <div className="content-wrapper">
