@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 export interface MetisNavChildItem {
   id: string;
@@ -83,7 +83,7 @@ export function MetisShell({
   onLogout,
   searchValue,
   onSearchChange,
-  searchPlaceholder = "Search...",
+  searchPlaceholder = "Dashboard Search (Ctrl + /)",
   pageTitle,
   pageSubtitle,
   breadcrumbs,
@@ -93,8 +93,11 @@ export function MetisShell({
 }: MetisShellProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(readStoredTheme);
+  const [quickQuery, setQuickQuery] = useState("");
+  const [quickFocused, setQuickFocused] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
     navItems.forEach((item) => {
@@ -104,7 +107,41 @@ export function MetisShell({
     });
     return initial;
   });
+
   const userMenuRef = useRef<HTMLDivElement>(null);
+  const searchWrapRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const mobileSearchInputRef = useRef<HTMLInputElement>(null);
+
+  const flatNavTargets = useMemo(() => {
+    const targets: Array<{ id: string; label: string; group?: string }> = [];
+    navItems.forEach((item) => {
+      if (item.children && item.children.length > 0) {
+        item.children.forEach((child) => {
+          targets.push({ id: child.id, label: child.label, group: item.label });
+        });
+      } else {
+        targets.push({ id: item.id, label: item.label });
+      }
+    });
+    return targets;
+  }, [navItems]);
+
+  const activeTabTitle = useMemo(() => {
+    const match = flatNavTargets.find((t) => t.id === activeNavId);
+    return match?.label || pageTitle;
+  }, [flatNavTargets, activeNavId, pageTitle]);
+
+  const quickMatches = useMemo(() => {
+    if (onSearchChange) return [];
+    const q = quickQuery.trim().toLowerCase();
+    if (!q) return [];
+    return flatNavTargets.filter(
+      (t) =>
+        t.label.toLowerCase().includes(q) ||
+        (t.group && t.group.toLowerCase().includes(q))
+    );
+  }, [onSearchChange, quickQuery, flatNavTargets]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-bs-theme", theme);
@@ -122,6 +159,22 @@ export function MetisShell({
       }
     });
   }, [activeNavId, navItems]);
+
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === "/") {
+        event.preventDefault();
+        if (window.innerWidth < 768) {
+          setMobileSearchOpen(true);
+          window.setTimeout(() => mobileSearchInputRef.current?.focus(), 20);
+        } else {
+          searchInputRef.current?.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", handleShortcut);
+    return () => document.removeEventListener("keydown", handleShortcut);
+  }, []);
 
   useEffect(() => {
     if (!userMenuOpen) return;
@@ -142,6 +195,17 @@ export function MetisShell({
   }, [userMenuOpen]);
 
   useEffect(() => {
+    if (!quickFocused) return;
+    const handleMouseDown = (event: MouseEvent) => {
+      if (searchWrapRef.current && !searchWrapRef.current.contains(event.target as Node)) {
+        setQuickFocused(false);
+      }
+    };
+    document.addEventListener("mousedown", handleMouseDown);
+    return () => document.removeEventListener("mousedown", handleMouseDown);
+  }, [quickFocused]);
+
+  useEffect(() => {
     if (!mobileMenuOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setMobileMenuOpen(false);
@@ -160,6 +224,40 @@ export function MetisShell({
   const handleSelectNavItem = (id: string) => {
     onSelectNav(id);
     setMobileMenuOpen(false);
+    setQuickQuery("");
+    setQuickFocused(false);
+    setMobileSearchOpen(false);
+  };
+
+  const handleBurgerClick = () => {
+    if (typeof window !== "undefined" && window.innerWidth >= 1200) {
+      setSidebarCollapsed((prev) => !prev);
+    } else {
+      setMobileMenuOpen((prev) => !prev);
+    }
+  };
+
+  const handleSearchSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!onSearchChange && quickMatches.length > 0) {
+      handleSelectNavItem(quickMatches[0].id);
+    } else {
+      searchInputRef.current?.focus();
+    }
+  };
+
+  const effectiveSearchValue = onSearchChange ? (searchValue ?? "") : quickQuery;
+  const effectivePlaceholder = onSearchChange
+    ? searchPlaceholder
+    : "Dashboard Search (Ctrl + /)";
+
+  const handleSearchInput = (val: string) => {
+    if (onSearchChange) {
+      onSearchChange(val);
+    } else {
+      setQuickQuery(val);
+      setQuickFocused(true);
+    }
   };
 
   const homeId = navItems[0]?.id;
@@ -173,6 +271,233 @@ export function MetisShell({
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
+
+      {/* Solid Full-Width Top Bar (Metis solid bar + Twitch left burger/title & center combo search) */}
+      <header id="layout-navbar" className="layout-navbar" aria-label="Top navigation">
+        <div className="twitch-topbar-left">
+          <button
+            type="button"
+            className={`twitch-burger-btn${mobileMenuOpen ? " is-active" : ""}`}
+            onClick={handleBurgerClick}
+            aria-label={mobileMenuOpen ? "Close navigation menu" : "Toggle navigation menu"}
+            aria-expanded={mobileMenuOpen}
+            title="Toggle navigation"
+          >
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <path
+                fillRule="evenodd"
+                clipRule="evenodd"
+                d="M2.5 5a.75.75 0 0 1 .75-.75h13.5a.75.75 0 0 1 0 1.5H3.25A.75.75 0 0 1 2.5 5Zm0 5a.75.75 0 0 1 .75-.75h13.5a.75.75 0 0 1 0 1.5H3.25A.75.75 0 0 1 2.5 10Zm0 5a.75.75 0 0 1 .75-.75h13.5a.75.75 0 0 1 0 1.5H3.25A.75.75 0 0 1 2.5 15Z"
+              />
+            </svg>
+          </button>
+
+          <span className="twitch-topbar-title">{activeTabTitle}</span>
+        </div>
+
+        <div className="twitch-topbar-center" ref={searchWrapRef}>
+          <form className="twitch-combo-search" role="search" onSubmit={handleSearchSubmit}>
+            <input
+              ref={searchInputRef}
+              type="search"
+              className="twitch-combo-input"
+              placeholder={effectivePlaceholder}
+              value={effectiveSearchValue}
+              onFocus={() => !onSearchChange && setQuickFocused(true)}
+              onChange={(e) => handleSearchInput(e.target.value)}
+              aria-label={effectivePlaceholder}
+            />
+            <button type="submit" className="twitch-combo-btn" aria-label="Search">
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path
+                  fillRule="evenodd"
+                  clipRule="evenodd"
+                  d="M13.192 14.606a7 7 0 1 1 1.414-1.414l3.101 3.1-1.414 1.415-3.1-3.1ZM14 9A5 5 0 1 1 4 9a5 5 0 0 1 10 0Z"
+                />
+              </svg>
+            </button>
+          </form>
+
+          {!onSearchChange && quickFocused && quickMatches.length > 0 && (
+            <ul className="twitch-search-results" role="listbox" aria-label="Quick navigation results">
+              {quickMatches.map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className="twitch-search-result-btn"
+                    onClick={() => handleSelectNavItem(item.id)}
+                  >
+                    <span className="fw-medium">{item.label}</span>
+                    {item.group && <span className="text-muted small">{item.group}</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="twitch-topbar-right">
+          {headerActions}
+
+          <button
+            type="button"
+            className="metis-header-btn d-md-none"
+            onClick={() => {
+              setMobileSearchOpen((prev) => {
+                const next = !prev;
+                if (next) window.setTimeout(() => mobileSearchInputRef.current?.focus(), 20);
+                return next;
+              });
+            }}
+            aria-label="Toggle search"
+            title="Search"
+          >
+            <i className="bi bi-search fs-5" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            className="metis-header-btn"
+            onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          >
+            <i
+              className={`bi ${theme === "dark" ? "bi-sun" : "bi-moon"} fs-5`}
+              aria-hidden="true"
+            />
+          </button>
+
+          <div className="dropdown" ref={userMenuRef}>
+            <button
+              type="button"
+              className="metis-header-btn"
+              onClick={() => setUserMenuOpen((prev) => !prev)}
+              aria-expanded={userMenuOpen}
+              aria-haspopup="menu"
+              aria-label="Account menu"
+            >
+              <img
+                src="/assets/images/avatar-placeholder.svg"
+                alt={userName}
+                width={28}
+                height={28}
+                className="rounded-circle flex-shrink-0"
+              />
+              <span className="d-none d-sm-flex flex-column text-start lh-sm">
+                <span
+                  className="small fw-medium text-heading text-truncate"
+                  style={{ maxWidth: 150 }}
+                >
+                  {userName}
+                </span>
+                <span
+                  className="text-muted text-truncate"
+                  style={{ fontSize: "0.72rem", maxWidth: 150 }}
+                >
+                  {portalBadge}
+                </span>
+              </span>
+              <i className="bi bi-chevron-down small text-muted" aria-hidden="true" />
+            </button>
+
+            {userMenuOpen && (
+              <ul
+                className="dropdown-menu dropdown-menu-end show"
+                role="menu"
+                style={{ right: 0, left: "auto", minWidth: "15.5rem" }}
+              >
+                <li className="px-3 py-2">
+                  <div className="d-flex align-items-center gap-2">
+                    <img
+                      src="/assets/images/avatar-placeholder.svg"
+                      alt={userName}
+                      width={34}
+                      height={34}
+                      className="rounded-circle flex-shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="fw-semibold small text-heading text-truncate">
+                        {userName}
+                      </div>
+                      <div className="text-muted text-truncate" style={{ fontSize: "0.74rem" }}>
+                        {portalBadge}
+                      </div>
+                    </div>
+                  </div>
+                  {userEmail && (
+                    <div
+                      className="text-muted text-truncate mt-2 pt-2 border-top"
+                      style={{ fontSize: "0.75rem" }}
+                    >
+                      {userEmail}
+                    </div>
+                  )}
+                </li>
+                <li>
+                  <hr className="dropdown-divider my-1" />
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="dropdown-item text-danger d-flex align-items-center gap-2"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      onLogout();
+                    }}
+                  >
+                    <i className="bi bi-box-arrow-right" aria-hidden="true" />
+                    <span>Logout</span>
+                  </button>
+                </li>
+              </ul>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Mobile Search Bar Dropdown (only visible when toggled on < 768px) */}
+      {mobileSearchOpen && (
+        <div className="twitch-mobile-search-bar d-md-none">
+          <form className="twitch-combo-search" role="search" onSubmit={handleSearchSubmit}>
+            <input
+              ref={mobileSearchInputRef}
+              type="search"
+              className="twitch-combo-input"
+              placeholder={effectivePlaceholder}
+              value={effectiveSearchValue}
+              onChange={(e) => handleSearchInput(e.target.value)}
+              aria-label={effectivePlaceholder}
+            />
+            <button type="submit" className="twitch-combo-btn" aria-label="Search">
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path
+                  fillRule="evenodd"
+                  clipRule="evenodd"
+                  d="M13.192 14.606a7 7 0 1 1 1.414-1.414l3.101 3.1-1.414 1.415-3.1-3.1ZM14 9A5 5 0 1 1 4 9a5 5 0 0 1 10 0Z"
+                />
+              </svg>
+            </button>
+          </form>
+          {!onSearchChange && quickMatches.length > 0 && (
+            <ul className="list-unstyled mb-0 mt-2 border-top pt-2">
+              {quickMatches.map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className="twitch-search-result-btn"
+                    onClick={() => handleSelectNavItem(item.id)}
+                  >
+                    <span className="fw-medium">{item.label}</span>
+                    {item.group && <span className="text-muted small">{item.group}</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       <div className="layout-container">
         <aside
@@ -190,8 +515,8 @@ export function MetisShell({
               <img
                 src="/assets/img/campussync-mark.svg"
                 alt="CampusSync"
-                width={30}
-                height={30}
+                width={28}
+                height={28}
                 className="flex-shrink-0"
               />
               <span className="app-brand-text">CampusSync</span>
@@ -199,23 +524,23 @@ export function MetisShell({
 
             <button
               type="button"
-              className="btn btn-sm btn-link text-secondary p-1 d-xl-none"
+              className="sidebar-collapse-btn d-none d-xl-inline-flex"
+              onClick={() => setSidebarCollapsed((prev) => !prev)}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+            >
+              <i className="bx bx-arrow-to-left fs-5" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              className="sidebar-collapse-btn d-xl-none"
               onClick={() => setMobileMenuOpen(false)}
               aria-label="Close navigation menu"
             >
               <i className="bx bx-x fs-4" aria-hidden="true" />
             </button>
           </div>
-
-          <button
-            type="button"
-            className="layout-menu-toggle-btn d-none d-xl-flex"
-            onClick={() => setSidebarCollapsed((prev) => !prev)}
-            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          >
-            <i className="bx bx-chevron-left" style={{ fontSize: "1rem" }} aria-hidden="true" />
-          </button>
 
           <ul className="menu-inner">
             {navItems.map((item) => {
@@ -318,143 +643,6 @@ export function MetisShell({
         />
 
         <div className="layout-page">
-          <nav id="layout-navbar" className="layout-navbar" aria-label="Top navigation">
-            <button
-              type="button"
-              className="btn btn-sm btn-link text-secondary p-1 d-xl-none"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Open navigation menu"
-            >
-              <i className="bx bx-menu fs-3" aria-hidden="true" />
-            </button>
-
-            {onSearchChange ? (
-              <div className="layout-navbar-search">
-                <i className="bx bx-search fs-5 text-muted" aria-hidden="true" />
-                <input
-                  type="search"
-                  className="form-control"
-                  placeholder={searchPlaceholder}
-                  value={searchValue ?? ""}
-                  onChange={(e) => onSearchChange(e.target.value)}
-                  aria-label={searchPlaceholder}
-                />
-              </div>
-            ) : (
-              <div className="d-flex align-items-center gap-2 text-muted small min-w-0">
-                <img
-                  src="/assets/img/campussync-mark.svg"
-                  alt=""
-                  width={24}
-                  height={24}
-                  className="d-xl-none flex-shrink-0"
-                />
-                <span className="fw-semibold text-heading text-truncate">{portalLabel}</span>
-              </div>
-            )}
-
-            <div className="d-flex align-items-center gap-2 ms-auto flex-shrink-0">
-              {headerActions}
-
-              <button
-                type="button"
-                className="metis-header-btn"
-                onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
-                aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-                title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-              >
-                <i
-                  className={`bi ${theme === "dark" ? "bi-sun" : "bi-moon"} fs-5`}
-                  aria-hidden="true"
-                />
-              </button>
-
-              <div className="dropdown" ref={userMenuRef}>
-                <button
-                  type="button"
-                  className="metis-header-btn"
-                  onClick={() => setUserMenuOpen((prev) => !prev)}
-                  aria-expanded={userMenuOpen}
-                  aria-haspopup="menu"
-                  aria-label="Account menu"
-                >
-                  <img
-                    src="/assets/images/avatar-placeholder.svg"
-                    alt={userName}
-                    width={28}
-                    height={28}
-                    className="rounded-circle flex-shrink-0"
-                  />
-                  <span className="d-none d-sm-flex flex-column text-start lh-sm">
-                    <span
-                      className="small fw-medium text-heading text-truncate"
-                      style={{ maxWidth: 150 }}
-                    >
-                      {userName}
-                    </span>
-                    <span className="text-muted text-truncate" style={{ fontSize: "0.72rem", maxWidth: 150 }}>
-                      {portalBadge}
-                    </span>
-                  </span>
-                  <i className="bi bi-chevron-down small text-muted" aria-hidden="true" />
-                </button>
-
-                {userMenuOpen && (
-                  <ul
-                    className="dropdown-menu dropdown-menu-end show"
-                    role="menu"
-                    style={{ right: 0, left: "auto", minWidth: "15.5rem" }}
-                  >
-                    <li className="px-3 py-2">
-                      <div className="d-flex align-items-center gap-2">
-                        <img
-                          src="/assets/images/avatar-placeholder.svg"
-                          alt={userName}
-                          width={34}
-                          height={34}
-                          className="rounded-circle flex-shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <div className="fw-semibold small text-heading text-truncate">
-                            {userName}
-                          </div>
-                          <div className="text-muted text-truncate" style={{ fontSize: "0.74rem" }}>
-                            {portalBadge}
-                          </div>
-                        </div>
-                      </div>
-                      {userEmail && (
-                        <div
-                          className="text-muted text-truncate mt-2 pt-2 border-top"
-                          style={{ fontSize: "0.75rem" }}
-                        >
-                          {userEmail}
-                        </div>
-                      )}
-                    </li>
-                    <li>
-                      <hr className="dropdown-divider my-1" />
-                    </li>
-                    <li>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="dropdown-item text-danger d-flex align-items-center gap-2"
-                        onClick={() => {
-                          setUserMenuOpen(false);
-                          onLogout();
-                        }}
-                      >
-                        <i className="bi bi-box-arrow-right" aria-hidden="true" />
-                        <span>Logout</span>
-                      </button>
-                    </li>
-                  </ul>
-                )}
-              </div>
-            </div>
-          </nav>
-
           <div className="content-wrapper">
             <main id="main-content" className="container-xxl flex-grow-1 container-p-y">
               {breadcrumbs && breadcrumbs.length > 0 && (
