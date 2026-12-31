@@ -43,6 +43,8 @@ export interface MetisShellProps {
   children: React.ReactNode;
 }
 
+type MobileDrawerMode = "closed" | "icons" | "expanded";
+
 const THEME_STORAGE_KEY = "campussync_theme";
 
 function readStoredTheme(): "light" | "dark" {
@@ -52,6 +54,11 @@ function readStoredTheme(): "light" | "dark" {
   } catch {
     return "light";
   }
+}
+
+function readIsMobileViewport(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.innerWidth < 1200;
 }
 
 const BI_TO_BX_MAP: Record<string, string> = {
@@ -86,13 +93,13 @@ export function MetisShell({
   searchPlaceholder = "Dashboard Search (Ctrl + /)",
   pageTitle,
   pageSubtitle,
-  breadcrumbs,
   pageActions,
   headerActions,
   children,
 }: MetisShellProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(readIsMobileViewport);
+  const [mobileDrawerMode, setMobileDrawerMode] = useState<MobileDrawerMode>("closed");
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(readStoredTheme);
@@ -128,6 +135,9 @@ export function MetisShell({
   }, [navItems]);
 
   const activeTabTitle = useMemo(() => {
+    if (pageTitle && pageTitle.startsWith("Revise ")) {
+      return pageTitle;
+    }
     const match = flatNavTargets.find((t) => t.id === activeNavId);
     return match?.label || pageTitle;
   }, [flatNavTargets, activeNavId, pageTitle]);
@@ -151,6 +161,18 @@ export function MetisShell({
       // ignore storage errors
     }
   }, [theme]);
+
+  useEffect(() => {
+    const handleResize = () => {
+      const mobile = window.innerWidth < 1200;
+      setIsMobileViewport(mobile);
+      if (!mobile) {
+        setMobileDrawerMode("closed");
+      }
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
 
   useEffect(() => {
     navItems.forEach((item) => {
@@ -206,34 +228,40 @@ export function MetisShell({
   }, [quickFocused]);
 
   useEffect(() => {
-    if (!mobileMenuOpen) return;
+    if (mobileDrawerMode === "closed") return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMobileMenuOpen(false);
-    };
-    const handleResize = () => {
-      if (window.innerWidth >= 1200) setMobileMenuOpen(false);
+      if (event.key === "Escape") setMobileDrawerMode("closed");
     };
     document.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("resize", handleResize);
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("resize", handleResize);
-    };
-  }, [mobileMenuOpen]);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [mobileDrawerMode]);
+
+  const isMobileMenuOpen = isMobileViewport && mobileDrawerMode !== "closed";
+  const isShowingIconsOnly = isMobileViewport
+    ? mobileDrawerMode === "icons"
+    : sidebarCollapsed;
 
   const handleSelectNavItem = (id: string) => {
     onSelectNav(id);
-    setMobileMenuOpen(false);
+    setMobileDrawerMode("closed");
     setQuickQuery("");
     setQuickFocused(false);
     setMobileSearchOpen(false);
   };
 
   const handleBurgerClick = () => {
-    if (typeof window !== "undefined" && window.innerWidth >= 1200) {
-      setSidebarCollapsed((prev) => !prev);
+    if (isMobileViewport) {
+      setMobileDrawerMode((prev) => (prev === "closed" ? "icons" : "closed"));
     } else {
-      setMobileMenuOpen((prev) => !prev);
+      setSidebarCollapsed((prev) => !prev);
+    }
+  };
+
+  const handleSidebarExpandToggle = () => {
+    if (isMobileViewport) {
+      setMobileDrawerMode((prev) => (prev === "icons" ? "expanded" : "icons"));
+    } else {
+      setSidebarCollapsed((prev) => !prev);
     }
   };
 
@@ -262,10 +290,19 @@ export function MetisShell({
 
   const homeId = navItems[0]?.id;
 
+  const asideClass = [
+    "layout-menu",
+    "menu-vertical",
+    mobileDrawerMode === "icons" ? "mobile-icons" : "",
+    mobileDrawerMode === "expanded" ? "mobile-expanded" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
     <div
       className={`layout-wrapper layout-content-navbar${
-        sidebarCollapsed ? " layout-menu-collapsed" : ""
+        !isMobileViewport && sidebarCollapsed ? " layout-menu-collapsed" : ""
       }`}
     >
       <a href="#main-content" className="skip-link">
@@ -277,10 +314,10 @@ export function MetisShell({
         <div className="twitch-topbar-left">
           <button
             type="button"
-            className={`twitch-burger-btn${mobileMenuOpen ? " is-active" : ""}`}
+            className={`twitch-burger-btn${isMobileMenuOpen ? " is-active" : ""}`}
             onClick={handleBurgerClick}
-            aria-label={mobileMenuOpen ? "Close navigation menu" : "Toggle navigation menu"}
-            aria-expanded={mobileMenuOpen}
+            aria-label={isMobileMenuOpen ? "Close navigation menu" : "Toggle navigation menu"}
+            aria-expanded={isMobileViewport ? isMobileMenuOpen : !sidebarCollapsed}
             title="Toggle navigation"
           >
             <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -292,7 +329,7 @@ export function MetisShell({
             </svg>
           </button>
 
-          <span className="twitch-topbar-title">{activeTabTitle}</span>
+          <h1 className="twitch-topbar-title">{activeTabTitle}</h1>
         </div>
 
         <div className="twitch-topbar-center" ref={searchWrapRef}>
@@ -500,11 +537,7 @@ export function MetisShell({
       )}
 
       <div className="layout-container">
-        <aside
-          id="layout-menu"
-          className={`layout-menu menu-vertical${mobileMenuOpen ? " show" : ""}`}
-          aria-label={portalLabel}
-        >
+        <aside id="layout-menu" className={asideClass} aria-label={portalLabel}>
           <div className="app-brand">
             <button
               type="button"
@@ -515,8 +548,8 @@ export function MetisShell({
               <img
                 src="/assets/img/campussync-mark.svg"
                 alt="CampusSync"
-                width={28}
-                height={28}
+                width={26}
+                height={26}
                 className="flex-shrink-0"
               />
               <span className="app-brand-text">CampusSync</span>
@@ -524,21 +557,17 @@ export function MetisShell({
 
             <button
               type="button"
-              className="sidebar-collapse-btn d-none d-xl-inline-flex"
-              onClick={() => setSidebarCollapsed((prev) => !prev)}
-              aria-label="Collapse sidebar"
-              title="Collapse sidebar"
+              className="sidebar-collapse-btn"
+              onClick={handleSidebarExpandToggle}
+              aria-label={isShowingIconsOnly ? "Expand sidebar" : "Collapse sidebar to icons"}
+              title={isShowingIconsOnly ? "Expand" : "Collapse"}
             >
-              <i className="bx bx-arrow-to-left fs-5" aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
-              className="sidebar-collapse-btn d-xl-none"
-              onClick={() => setMobileMenuOpen(false)}
-              aria-label="Close navigation menu"
-            >
-              <i className="bx bx-x fs-4" aria-hidden="true" />
+              <i
+                className={`bx ${
+                  isShowingIconsOnly ? "bx-arrow-to-right" : "bx-arrow-to-left"
+                } fs-5`}
+                aria-hidden="true"
+              />
             </button>
           </div>
 
@@ -550,6 +579,11 @@ export function MetisShell({
               );
               const isActive = !hasChildren && item.id === activeNavId;
               const isOpen = hasChildren && Boolean(openGroups[item.id]);
+              const hasBadge =
+                !hasChildren &&
+                item.badge !== undefined &&
+                item.badge !== "" &&
+                item.badge !== 0;
 
               return (
                 <React.Fragment key={item.id}>
@@ -568,10 +602,13 @@ export function MetisShell({
                       className="menu-link"
                       aria-current={isActive ? "page" : undefined}
                       aria-expanded={hasChildren ? isOpen : undefined}
-                      title={sidebarCollapsed ? item.label : undefined}
+                      title={isShowingIconsOnly ? item.label : undefined}
                       onClick={() => {
                         if (hasChildren) {
-                          if (sidebarCollapsed) {
+                          if (isMobileViewport && mobileDrawerMode === "icons") {
+                            setMobileDrawerMode("expanded");
+                            setOpenGroups((prev) => ({ ...prev, [item.id]: true }));
+                          } else if (!isMobileViewport && sidebarCollapsed) {
                             setSidebarCollapsed(false);
                             setOpenGroups((prev) => ({ ...prev, [item.id]: true }));
                           } else {
@@ -587,14 +624,16 @@ export function MetisShell({
                         aria-hidden="true"
                       />
                       <span className="menu-label text-truncate">{item.label}</span>
-                      {!hasChildren &&
-                        item.badge !== undefined &&
-                        item.badge !== "" &&
-                        item.badge !== 0 && (
+                      {hasBadge && (
+                        <>
                           <span className="metis-notif-badge ms-auto menu-badge">
                             {item.badge}
                           </span>
-                        )}
+                          <span className="metis-notif-badge menu-badge-rail" aria-hidden="true">
+                            {item.badge}
+                          </span>
+                        </>
+                      )}
                       {hasChildren && (
                         <i className="bx bx-chevron-down menu-caret" aria-hidden="true" />
                       )}
@@ -637,56 +676,28 @@ export function MetisShell({
         </aside>
 
         <div
-          className={`layout-overlay${mobileMenuOpen ? " show" : ""}`}
-          onClick={() => setMobileMenuOpen(false)}
+          className={`layout-overlay${isMobileMenuOpen ? " show" : ""}`}
+          onClick={() => setMobileDrawerMode("closed")}
           aria-hidden="true"
         />
 
         <div className="layout-page">
           <div className="content-wrapper">
             <main id="main-content" className="container-xxl flex-grow-1 container-p-y">
-              {breadcrumbs && breadcrumbs.length > 0 && (
-                <nav aria-label="breadcrumb" className="mb-1">
-                  <ol className="breadcrumb mb-0 small">
-                    {breadcrumbs.map((crumb, idx) => {
-                      const isLast = idx === breadcrumbs.length - 1;
-                      return (
-                        <li
-                          key={`${crumb.label}-${idx}`}
-                          className={`breadcrumb-item${isLast ? " active" : ""}`}
-                          aria-current={isLast ? "page" : undefined}
-                        >
-                          {!isLast && crumb.onClick ? (
-                            <button
-                              type="button"
-                              className="btn btn-link p-0 align-baseline small text-decoration-none"
-                              onClick={crumb.onClick}
-                            >
-                              {crumb.label}
-                            </button>
-                          ) : (
-                            crumb.label
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ol>
-                </nav>
-              )}
-
-              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-                <div className="min-w-0">
-                  <h1 className="h4 mb-0 fw-bold text-heading">{pageTitle}</h1>
-                  {pageSubtitle && (
-                    <p className="text-muted small mb-0 mt-1">{pageSubtitle}</p>
+              {(pageSubtitle || pageActions) && (
+                <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                  {pageSubtitle ? (
+                    <p className="text-muted small mb-0">{pageSubtitle}</p>
+                  ) : (
+                    <span />
+                  )}
+                  {pageActions && (
+                    <div className="d-flex flex-wrap align-items-center gap-2 ms-auto">
+                      {pageActions}
+                    </div>
                   )}
                 </div>
-                {pageActions && (
-                  <div className="d-flex flex-wrap align-items-center gap-2">
-                    {pageActions}
-                  </div>
-                )}
-              </div>
+              )}
 
               {children}
             </main>
