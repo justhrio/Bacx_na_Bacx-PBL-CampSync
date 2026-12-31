@@ -1039,7 +1039,7 @@ export function CoordinatorInterface({
           r.title.length > 14 ? `${r.title.slice(0, 14)}…` : r.title
         ),
       },
-      colors: ["#1b3b6f", "#15803d"],
+      colors: ["#2563eb", "#16a34a"],
       stroke: { curve: "smooth", width: 2 },
       fill: { type: "gradient", gradient: { opacityFrom: 0.18, opacityTo: 0.02 } },
       dataLabels: { enabled: false },
@@ -1058,7 +1058,7 @@ export function CoordinatorInterface({
       chart: { type: "donut" },
       series: [approvedEvents.length, pendingReviewEvents.length, rev, rej],
       labels: ["Approved", "Pending", "Needs Revision", "Rejected"],
-      colors: ["#15803d", "#1b3b6f", "#b45309", "#b91c1c"],
+      colors: ["#16a34a", "#2563eb", "#d97706", "#dc2626"],
       legend: { position: "bottom" },
       dataLabels: { enabled: false },
     };
@@ -1232,8 +1232,10 @@ export function CoordinatorInterface({
               type="button"
               onClick={() => setActiveNav("approvals")}
               className="btn btn-primary"
+              aria-label={`Review Pending (${pendingReviewEvents.length})`}
+              title={`Review Pending (${pendingReviewEvents.length})`}
             >
-              <i className="bi bi-clipboard-check me-1" aria-hidden="true" />
+              <i className="bi bi-clipboard-check me-sm-1" aria-hidden="true" />
               <span className="d-none d-sm-inline">
                 Review Pending ({pendingReviewEvents.length})
               </span>
@@ -3447,8 +3449,20 @@ export function CoordinatorInterface({
                                 </div>
                               </div>
                             </td>
-                            <td className="small text-body">{acc.email}</td>
-                            <td className="small text-muted">{acc.organization}</td>
+                            <td className="small text-body">
+                              <div className="text-truncate" style={{ maxWidth: 190 }} title={acc.email}>
+                                {acc.email}
+                              </div>
+                            </td>
+                            <td className="small text-muted">
+                              <div
+                                className="text-truncate"
+                                style={{ maxWidth: 135 }}
+                                title={acc.organization}
+                              >
+                                {acc.organization}
+                              </div>
+                            </td>
                             <td>
                               <RoleTag roleId={acc.role_id} roleLabel={acc.role} />
                             </td>
@@ -3456,11 +3470,13 @@ export function CoordinatorInterface({
                               <span className="badge rounded-pill bg-success">{acc.status}</span>
                             </td>
                             <td className="small text-muted tabular-nums text-nowrap">
-                              {acc.role_id === 1
-                                ? `${acc.proposalsCount} proposal${
-                                    acc.proposalsCount === 1 ? "" : "s"
-                                  } · ${acc.last_active}`
-                                : acc.last_active}
+                              <div>{acc.last_active}</div>
+                              {acc.role_id === 1 && (
+                                <small className="text-muted">
+                                  {acc.proposalsCount} proposal
+                                  {acc.proposalsCount === 1 ? "" : "s"}
+                                </small>
+                              )}
                             </td>
                             <td className="text-end">
                               <div className="d-inline-block position-relative">

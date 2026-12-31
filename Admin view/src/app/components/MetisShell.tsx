@@ -252,7 +252,10 @@ export function MetisShell({
   };
 
   const handleBurgerClick = () => {
-    if (isMobileViewport) {
+    const mobile =
+      typeof window !== "undefined" && window.matchMedia("(max-width: 1199.98px)").matches;
+    if (mobile !== isMobileViewport) setIsMobileViewport(mobile);
+    if (mobile) {
       setMobileDrawerMode((prev) => (prev === "closed" ? "icons" : "closed"));
     } else {
       setSidebarCollapsed((prev) => !prev);
@@ -260,7 +263,10 @@ export function MetisShell({
   };
 
   const handleSidebarExpandToggle = () => {
-    if (isMobileViewport) {
+    const mobile =
+      typeof window !== "undefined" && window.matchMedia("(max-width: 1199.98px)").matches;
+    if (mobile !== isMobileViewport) setIsMobileViewport(mobile);
+    if (mobile) {
       setMobileDrawerMode((prev) => (prev === "icons" ? "expanded" : "icons"));
     } else {
       setSidebarCollapsed((prev) => !prev);
