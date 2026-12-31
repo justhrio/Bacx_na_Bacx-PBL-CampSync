@@ -42,7 +42,7 @@ const PORTAL_META: Record<MetisPortalRole, PortalLoginMeta> = {
     badge: "Admin Coordinator",
     title: "Welcome to CampusSync — Admin Coordinator",
     subtitle: "Sign in with your school-issued coordinator email to manage event clearances.",
-    placeholderEmail: "coordinator@apc.edu.ph",
+    placeholderEmail: "xsrevelar@student.apc.edu.ph",
     defaultRememberKey: "campussync_admin_remembered_email",
     artSrc: "/assets/img/illustrations/login-admin-461433960.webp",
     artAlt: "Account administrator managing platform accounts and schedules",
@@ -53,7 +53,7 @@ const PORTAL_META: Record<MetisPortalRole, PortalLoginMeta> = {
     badge: "Department Heads",
     title: "Welcome to CampusSync — Department Heads",
     subtitle: "Sign in with your school-issued Department Head account to review proposals.",
-    placeholderEmail: "depthead@apc.edu.ph",
+    placeholderEmail: "xombxbomb1@gmail.com",
     defaultRememberKey: "campussync_depthead_remembered_email",
     artSrc: "/assets/img/illustrations/login-depthead-859836026.webp",
     artAlt: "Reviewer evaluating event proposal checklist and approvals",
@@ -64,7 +64,7 @@ const PORTAL_META: Record<MetisPortalRole, PortalLoginMeta> = {
     badge: "Activity Facilitator",
     title: "Welcome to CampusSync — Activity Facilitator",
     subtitle: "Sign in with your student organization account to submit and track event proposals.",
-    placeholderEmail: "facilitator@apc.edu.ph",
+    placeholderEmail: "sabibomb@gmail.com",
     defaultRememberKey: "campussync_facilitator_remembered_email",
     artSrc: "/assets/img/illustrations/login-facilitator-430460260.webp",
     artAlt: "Student organization officers preparing shared proposal documents",
@@ -92,6 +92,23 @@ export function MetisLogin({
   const [rememberMe, setRememberMe] = useState<boolean>(false);
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    if (typeof window === "undefined") return "light";
+    try {
+      return window.localStorage.getItem("campussync_theme") === "dark" ? "dark" : "light";
+    } catch {
+      return "light";
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-bs-theme", theme);
+    try {
+      window.localStorage.setItem("campussync_theme", theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
 
   const [localError, setLocalError] = useState<string>("");
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
@@ -202,7 +219,21 @@ export function MetisLogin({
               CampusSync
             </span>
           </div>
-          <span className="badge bg-label-primary">{meta.badge}</span>
+          <div className="d-inline-flex align-items-center gap-2">
+            <span className="badge rounded-pill bg-primary">{meta.badge}</span>
+            <button
+              type="button"
+              className="metis-header-btn"
+              onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
+              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            >
+              <i
+                className={`bi ${theme === "dark" ? "bi-sun" : "bi-moon"} fs-6`}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
         </div>
 
         <div className="auth-split-form-inner">

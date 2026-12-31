@@ -74,12 +74,51 @@ interface SeededInstitutionalAccount {
  * School-issued default directory accounts (fallback when a role hasn't been seeded in public.users yet).
  * Unknown emails are NEVER auto-registered (strict UC-01 Exception 1.2 compliance).
  */
+const DEFAULT_PORTAL_PERSONA: Record<
+  PortalRole,
+  { full_name: string; email: string; organization: string; department?: string }
+> = {
+  admin: {
+    full_name: "Xander Revelar",
+    email: "xsrevelar@student.apc.edu.ph",
+    organization: "Student Activities Office",
+    department: "Student Activities Office",
+  },
+  facilitator: {
+    full_name: "Der Revelar",
+    email: "sabibomb@gmail.com",
+    organization: "CS Society",
+  },
+  department_head: {
+    full_name: "Doe Revelar",
+    email: "xombxbomb1@gmail.com",
+    organization: "School of Computing and Information Technologies",
+    department: "SoCIT",
+  },
+};
+
+const LEGACY_GENERIC_NAMES = new Set([
+  "sao admin coordinator",
+  "admin coordinator",
+  "activity facilitator",
+  "department head",
+  "academic department head",
+]);
+
 const SCHOOL_ISSUED_DIRECTORY: SeededInstitutionalAccount[] = [
+  {
+    email: "xsrevelar@student.apc.edu.ph",
+    password: "adminpassword123",
+    role: "admin",
+    full_name: "Xander Revelar",
+    organization: "Student Activities Office",
+    department: "Student Activities Office",
+  },
   {
     email: "coordinator@apc.edu.ph",
     password: "adminpassword123",
     role: "admin",
-    full_name: "SAO Admin Coordinator",
+    full_name: "Xander Revelar",
     organization: "Student Activities Office",
     department: "Student Activities Office",
   },
@@ -87,15 +126,23 @@ const SCHOOL_ISSUED_DIRECTORY: SeededInstitutionalAccount[] = [
     email: "admin@apc.edu.ph",
     password: "adminpassword123",
     role: "admin",
-    full_name: "Admin Coordinator",
+    full_name: "Xander Revelar",
     organization: "Asia Pacific College",
     department: "Student Activities Office",
+  },
+  {
+    email: "xombxbomb1@gmail.com",
+    password: "depthead123",
+    role: "department_head",
+    full_name: "Doe Revelar",
+    organization: "School of Computing and Information Technologies",
+    department: "SoCIT",
   },
   {
     email: "depthead@apc.edu.ph",
     password: "depthead123",
     role: "department_head",
-    full_name: "Department Head",
+    full_name: "Doe Revelar",
     organization: "School of Computing and Information Technologies",
     department: "SoCIT",
   },
@@ -103,22 +150,29 @@ const SCHOOL_ISSUED_DIRECTORY: SeededInstitutionalAccount[] = [
     email: "dean@apc.edu.ph",
     password: "depthead123",
     role: "department_head",
-    full_name: "Academic Department Head",
+    full_name: "Doe Revelar",
     organization: "Asia Pacific College",
     department: "Academic Affairs",
+  },
+  {
+    email: "sabibomb@gmail.com",
+    password: "password123",
+    role: "facilitator",
+    full_name: "Der Revelar",
+    organization: "CS Society",
   },
   {
     email: "facilitator@apc.edu.ph",
     password: "password123",
     role: "facilitator",
-    full_name: "Activity Facilitator",
+    full_name: "Der Revelar",
     organization: "CS Society",
   },
   {
     email: "facilitator@organization.edu",
     password: "password123",
     role: "facilitator",
-    full_name: "Activity Facilitator",
+    full_name: "Der Revelar",
     organization: "CS Society",
   },
 ];
@@ -167,20 +221,27 @@ export function restorePortalSession(portal: PortalRole): PortalUser | null {
     if (rawProfile) {
       const parsed = JSON.parse(rawProfile) as PortalUser;
       if (parsed && parsed.email && parsed.role === portal) {
+        if (LEGACY_GENERIC_NAMES.has(parsed.full_name.trim().toLowerCase())) {
+          const persona = DEFAULT_PORTAL_PERSONA[portal];
+          const upgraded: PortalUser = {
+            ...parsed,
+            full_name: persona.full_name,
+            email: persona.email,
+          };
+          window.localStorage.setItem(keys.profile, JSON.stringify(upgraded));
+          return upgraded;
+        }
         return parsed;
       }
     }
-    // Backwards-compatible fallback when older session flag existed without profile JSON
     const remembered = window.localStorage.getItem(keys.rememberedEmail);
     if (remembered) {
-      const matched = SCHOOL_ISSUED_DIRECTORY.find(
-        (a) => a.email === remembered.toLowerCase() && a.role === portal
-      );
+      const persona = DEFAULT_PORTAL_PERSONA[portal];
       return {
-        full_name: matched?.full_name || PORTAL_LABELS[portal],
-        email: remembered.toLowerCase(),
-        organization: matched?.organization || "Asia Pacific College",
-        department: matched?.department,
+        full_name: persona.full_name,
+        email: persona.email,
+        organization: persona.organization,
+        department: persona.department,
         role: portal,
       };
     }
@@ -329,9 +390,10 @@ export async function signInPortalUser(
       };
     }
 
+    const persona = DEFAULT_PORTAL_PERSONA[portal];
     const user: PortalUser = {
       full_name: directoryMatch.full_name,
-      email: directoryMatch.email,
+      email: persona.email,
       organization: directoryMatch.organization,
       department: directoryMatch.department,
       role: portal,

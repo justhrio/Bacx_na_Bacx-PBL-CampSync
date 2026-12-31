@@ -132,11 +132,11 @@ function PriorityBadge({ tier, complexity }: { tier: "P1" | "P2" | "P3"; complex
 function RoleTag({ roleId, roleLabel }: { roleId: ManagedRoleId; roleLabel: string }) {
   const cls =
     roleId === 2
-      ? "cs-status-pending"
+      ? "bg-danger"
       : roleId === 3
-      ? "cs-status-info"
-      : "cs-status-muted";
-  return <span className={`cs-status-tag ${cls}`}>{roleLabel}</span>;
+      ? "bg-warning"
+      : "bg-primary";
+  return <span className={`badge rounded-pill ${cls}`}>{roleLabel}</span>;
 }
 
 function getLeadTimeText(dateStr?: string): string {
@@ -274,6 +274,7 @@ export function CoordinatorInterface({
   const [deletingAccount, setDeletingAccount] = useState<FacilitatorAccount | null>(null);
   const [acctDeleting, setAcctDeleting] = useState(false);
   const [acctDeleteError, setAcctDeleteError] = useState("");
+  const [openAccountMenuId, setOpenAccountMenuId] = useState<string | null>(null);
 
   // Engagement record table controls
   const [engagementStatusFilter, setEngagementStatusFilter] = useState<string>("all");
@@ -314,15 +315,17 @@ export function CoordinatorInterface({
   const [copiedSurveyEventId, setCopiedSurveyEventId] = useState<number | null>(null);
 
   useEffect(() => {
-    if (openSurveyMenuId === null && !audienceDropdownOpen) return;
+    if (openSurveyMenuId === null && !audienceDropdownOpen && openAccountMenuId === null) return;
     const onDocClick = () => {
       setOpenSurveyMenuId(null);
       setAudienceDropdownOpen(false);
+      setOpenAccountMenuId(null);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setOpenSurveyMenuId(null);
         setAudienceDropdownOpen(false);
+        setOpenAccountMenuId(null);
       }
     };
     document.addEventListener("click", onDocClick);
@@ -331,7 +334,7 @@ export function CoordinatorInterface({
       document.removeEventListener("click", onDocClick);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [openSurveyMenuId, audienceDropdownOpen]);
+  }, [openSurveyMenuId, audienceDropdownOpen, openAccountMenuId]);
 
   const fetchAllData = async () => {
     setLoading(true);
@@ -1157,8 +1160,8 @@ export function CoordinatorInterface({
       subtitle: "Campus group email aliases and RA 10173 BCC dispatch log",
     },
     accounts: {
-      title: "Account Management",
-      subtitle: "Manage school-issued portal accounts, roles, and organization assignments",
+      title: "Users Directory",
+      subtitle: "Manage users, roles, and organization assignments",
     },
     engagement: {
       title: "Engagement Analytics",
@@ -1335,7 +1338,7 @@ export function CoordinatorInterface({
                           height={32}
                           className="rounded"
                         />
-                        <span className="badge bg-label-primary">Queue</span>
+                        <span className="badge rounded-pill bg-primary">Queue</span>
                       </div>
                       <span className="d-block small text-muted mb-1">Pending Review</span>
                       <div className="h4 mb-0 fw-bold tabular-nums">
@@ -1355,7 +1358,7 @@ export function CoordinatorInterface({
                           height={32}
                           className="rounded"
                         />
-                        <span className="badge bg-label-danger">Urgent</span>
+                        <span className="badge rounded-pill bg-danger">Urgent</span>
                       </div>
                       <span className="d-block small text-muted mb-1">P1 Urgent</span>
                       <div className="h4 mb-0 fw-bold tabular-nums text-danger">
@@ -1375,7 +1378,7 @@ export function CoordinatorInterface({
                           height={32}
                           className="rounded"
                         />
-                        <span className="badge bg-label-success">Sealed</span>
+                        <span className="badge rounded-pill bg-success">Sealed</span>
                       </div>
                       <span className="d-block small text-muted mb-1">Approved</span>
                       <div className="h4 mb-0 fw-bold tabular-nums">{approvedEvents.length}</div>
@@ -1393,7 +1396,7 @@ export function CoordinatorInterface({
                           height={32}
                           className="rounded"
                         />
-                        <span className="badge bg-label-secondary">Active</span>
+                        <span className="badge rounded-pill bg-secondary">Active</span>
                       </div>
                       <span className="d-block small text-muted mb-1">Facilitators</span>
                       <div className="h4 mb-0 fw-bold tabular-nums">
@@ -1815,63 +1818,75 @@ export function CoordinatorInterface({
           </div>
         ) : (
           <div className="card">
-            <div className="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
-              <div className="d-flex flex-wrap align-items-center gap-2">
-                <div className="btn-group btn-group-sm" role="group">
-                  <button
-                    type="button"
-                    onClick={() => setReviewFilter("PENDING")}
-                    className={`btn ${
-                      reviewFilter === "PENDING" ? "btn-primary" : "btn-outline-secondary"
-                    }`}
-                  >
-                    Pending ({pendingReviewEvents.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setReviewFilter("ALL")}
-                    className={`btn ${
-                      reviewFilter === "ALL" ? "btn-primary" : "btn-outline-secondary"
-                    }`}
-                  >
-                    All ({events.length})
-                  </button>
+            <div className="card-header">
+              <div className="row align-items-center g-2">
+                <div className="col">
+                  <h2 className="h5 card-title mb-0">
+                    Pending Proposals{" "}
+                    <span className="metis-notif-badge ms-1">{pendingReviewEvents.length}</span>
+                  </h2>
                 </div>
+                <div className="col-auto">
+                  <div className="d-flex flex-wrap align-items-center gap-2">
+                    <div className="position-relative">
+                      <input
+                        type="search"
+                        value={globalSearch}
+                        onChange={(e) => setGlobalSearch(e.target.value)}
+                        placeholder="Search proposals..."
+                        className="form-control form-control-sm pe-4"
+                        style={{ width: 200 }}
+                      />
+                      <i className="bi bi-search position-absolute top-50 end-0 translate-middle-y me-2 text-muted small" />
+                    </div>
 
-                <div className="btn-group btn-group-sm" role="group" aria-label="Priority tier">
-                  {(["ALL", "P1", "P2", "P3"] as const).map((tier) => (
-                    <button
-                      key={tier}
-                      type="button"
-                      onClick={() => setTierFilter(tier)}
-                      className={`btn ${
-                        tierFilter === tier ? "btn-primary" : "btn-outline-secondary"
-                      }`}
+                    <select
+                      aria-label="Filter proposals by queue status"
+                      value={reviewFilter}
+                      onChange={(e) => setReviewFilter(e.target.value as "PENDING" | "ALL")}
+                      className="form-select form-select-sm"
+                      style={{ width: 150 }}
                     >
-                      {tier}
+                      <option value="PENDING">Pending ({pendingReviewEvents.length})</option>
+                      <option value="ALL">All Status ({events.length})</option>
+                    </select>
+
+                    <select
+                      aria-label="Filter proposals by priority tier"
+                      value={tierFilter}
+                      onChange={(e) =>
+                        setTierFilter(e.target.value as "ALL" | "P1" | "P2" | "P3")
+                      }
+                      className="form-select form-select-sm"
+                      style={{ width: 130 }}
+                    >
+                      <option value="ALL">All Tiers</option>
+                      <option value="P1">P1 Urgent</option>
+                      <option value="P2">P2 Standard</option>
+                      <option value="P3">P3 Advance</option>
+                    </select>
+
+                    <button
+                      type="button"
+                      onClick={handleRunBatchTriage}
+                      disabled={triageLoading || events.length === 0}
+                      className="btn btn-sm btn-outline-primary"
+                    >
+                      {triageLoading ? (
+                        <>
+                          <span className="spinner-border spinner-border-sm me-1" />
+                          Sorting...
+                        </>
+                      ) : (
+                        <>
+                          <i className="bi bi-funnel me-1" aria-hidden="true" />
+                          Run Priority Queueing
+                        </>
+                      )}
                     </button>
-                  ))}
+                  </div>
                 </div>
               </div>
-
-              <button
-                type="button"
-                onClick={handleRunBatchTriage}
-                disabled={triageLoading || events.length === 0}
-                className="btn btn-sm btn-outline-primary"
-              >
-                {triageLoading ? (
-                  <>
-                    <span className="spinner-border spinner-border-sm me-1" />
-                    Sorting...
-                  </>
-                ) : (
-                  <>
-                    <i className="bi bi-funnel me-1" aria-hidden="true" />
-                    Run Priority Queueing
-                  </>
-                )}
-              </button>
             </div>
 
             {triageError && (
@@ -1893,14 +1908,15 @@ export function CoordinatorInterface({
                 </div>
               ) : (
                 <div className="table-responsive">
-                  <table className="table table-hover align-middle mb-0">
+                  <table className="table table-hover align-middle mb-0 metis-orders-table">
                     <thead className="table-light">
                       <tr>
-                        <th>Event Proposal</th>
-                        <th>Schedule &amp; Venue</th>
+                        <th>Proposal #</th>
+                        <th>Organization &amp; Venue</th>
                         <th>Routing</th>
                         <th>Priority</th>
                         <th>Status</th>
+                        <th>Date</th>
                         <th className="text-end">Action</th>
                       </tr>
                     </thead>
@@ -1915,27 +1931,24 @@ export function CoordinatorInterface({
                             onClick={() => setInspectingEventId(item.event_id)}
                           >
                             <td>
-                              <div className="fw-semibold small">{item.title}</div>
-                              <div className="text-muted" style={{ fontSize: "0.75rem" }}>
+                              <div className="fw-medium text-heading">{item.title}</div>
+                              <small className="text-muted font-monospace">
+                                ID: #{item.event_id}
+                              </small>
+                            </td>
+                            <td>
+                              <div className="fw-medium small text-heading">
                                 {item.organization || "Student Organization"}
                               </div>
-                            </td>
-                            <td className="small">
-                              <div>
-                                {formatEventDateDisplay(item.event_date)}{" "}
-                                <span className="text-muted">
-                                  ({getLeadTimeText(item.event_date)})
-                                </span>
-                              </div>
-                              <div className="text-muted" style={{ fontSize: "0.75rem" }}>
+                              <small className="text-muted">
                                 {item.venue || "No venue"}
                                 {item.proposed_attendees
                                   ? ` · ${item.proposed_attendees} attendees`
                                   : ""}
-                              </div>
+                              </small>
                             </td>
                             <td>
-                              <span className="badge bg-light text-secondary border">
+                              <span className="badge rounded-pill bg-secondary">
                                 {routing === "with_budget" ? "With-Budget" : "No-Budget"}
                               </span>
                             </td>
@@ -1947,6 +1960,14 @@ export function CoordinatorInterface({
                             </td>
                             <td>
                               <StatusBadge status={item.status} />
+                            </td>
+                            <td className="small text-nowrap">
+                              <div className="tabular-nums text-heading">
+                                {formatEventDateDisplay(item.event_date)}
+                              </div>
+                              <small className="text-muted">
+                                {getLeadTimeText(item.event_date)}
+                              </small>
                             </td>
                             <td className="text-end">
                               <button
@@ -2108,43 +2129,53 @@ export function CoordinatorInterface({
             )}
 
             <div className="card">
-              <div className="px-3 px-md-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <div className="cs-tabs" role="tablist" aria-label="Filter surveys by status">
-                  {(
-                    [
-                      ["all", "All Events", approvedEvents.length],
-                      ["active", "Active", activeSurveysCount],
-                      ["closed", "Closed", closedSurveysCount],
-                      ["none", "Not Created", uncreatedCount],
-                    ] as const
-                  ).map(([key, label, count]) => {
-                    const active = surveyStatusFilter === key;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setSurveyStatusFilter(key)}
-                        className={`cs-tab-btn${active ? " active" : ""}`}
-                      >
-                        <span>{label}</span>
-                        <span className="cs-tab-count">{count}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+              <div className="card-header">
+                <div className="row align-items-center g-2">
+                  <div className="col">
+                    <h2 className="h5 card-title mb-0">Event Surveys</h2>
+                  </div>
+                  <div className="col-auto">
+                    <div className="d-flex flex-wrap align-items-center gap-2">
+                      <div className="position-relative">
+                        <input
+                          type="search"
+                          value={globalSearch}
+                          onChange={(e) => setGlobalSearch(e.target.value)}
+                          placeholder="Search surveys..."
+                          className="form-control form-control-sm pe-4"
+                          style={{ width: 200 }}
+                        />
+                        <i className="bi bi-search position-absolute top-50 end-0 translate-middle-y me-2 text-muted small" />
+                      </div>
 
-                <div className="d-flex flex-wrap align-items-center gap-2 py-2">
-                  <button
-                    type="button"
-                    disabled={eligibleSurveyEvents.length === 0}
-                    onClick={() => openBuilderForEvent()}
-                    className="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
-                  >
-                    <i className="bx bx-plus fs-6" aria-hidden="true" />
-                    <span>Create Survey</span>
-                  </button>
+                      <select
+                        aria-label="Filter surveys by status"
+                        value={surveyStatusFilter}
+                        onChange={(e) =>
+                          setSurveyStatusFilter(
+                            e.target.value as "all" | "active" | "closed" | "none"
+                          )
+                        }
+                        className="form-select form-select-sm"
+                        style={{ width: 155 }}
+                      >
+                        <option value="all">All Status ({approvedEvents.length})</option>
+                        <option value="active">Active ({activeSurveysCount})</option>
+                        <option value="closed">Closed ({closedSurveysCount})</option>
+                        <option value="none">Not Created ({uncreatedCount})</option>
+                      </select>
+
+                      <button
+                        type="button"
+                        disabled={eligibleSurveyEvents.length === 0}
+                        onClick={() => openBuilderForEvent()}
+                        className="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+                      >
+                        <i className="bi bi-plus-lg" aria-hidden="true" />
+                        <span>Create Survey</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -2159,7 +2190,7 @@ export function CoordinatorInterface({
                     <p className="small text-muted mb-3">
                       {approvedEvents.length === 0
                         ? "Approve an event proposal first to publish post-event surveys and collect feedback."
-                        : "Switch tabs or clear the search input to view other events."}
+                        : "Adjust the status filter or clear the search input to view other events."}
                     </p>
                     {approvedEvents.length > 0 && (
                       <button
@@ -2176,15 +2207,15 @@ export function CoordinatorInterface({
                   </div>
                 ) : (
                   <div className="table-responsive cs-table-dropdown-safe">
-                    <table className="table table-hover align-middle mb-0">
-                      <thead>
+                    <table className="table table-hover align-middle mb-0 metis-orders-table">
+                      <thead className="table-light">
                         <tr>
-                          <th className="ps-4">Event</th>
+                          <th>Event</th>
                           <th>Survey Status</th>
                           <th>Email Push</th>
                           <th className="text-end">Responses</th>
                           <th className="text-end">Rating</th>
-                          <th className="text-end pe-4">Actions</th>
+                          <th className="text-end">Actions</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -2213,12 +2244,12 @@ export function CoordinatorInterface({
                               style={{ cursor: "pointer" }}
                               onClick={() => openInspectDrawer(ev, "summary")}
                             >
-                              <td className="ps-4">
-                                <div className="fw-semibold small text-heading">{ev.title}</div>
-                                <div className="text-muted" style={{ fontSize: "0.76rem" }}>
+                              <td>
+                                <div className="fw-medium text-heading">{ev.title}</div>
+                                <small className="text-muted">
                                   {ev.organization || "Student Organization"} &middot;{" "}
                                   {formatEventDateDisplay(ev.event_date)}
-                                </div>
+                                </small>
                               </td>
                               <td>
                                 {evPublished ? (
@@ -3224,7 +3255,12 @@ export function CoordinatorInterface({
         />
       )}
 
-      {activeNav === "accounts" && (
+      {activeNav === "accounts" && (() => {
+        const facilitatorsTotal = facilitatorAccounts.filter((a) => a.role_id === 1).length;
+        const deptHeadsTotal = facilitatorAccounts.filter((a) => a.role_id === 3).length;
+        const coordinatorsTotal = facilitatorAccounts.filter((a) => a.role_id === 2).length;
+
+        return (
         <div className="d-flex flex-column gap-4">
           {acctNotice && (
             <div className="alert alert-success py-2 px-3 small d-flex align-items-center justify-content-between mb-0">
@@ -3238,56 +3274,115 @@ export function CoordinatorInterface({
             </div>
           )}
 
-          <div className="card">
-            <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-              <div>
-                <h2 className="h5 card-title mb-0">
-                  School-Issued Accounts{" "}
-                  <span className="text-muted fw-normal small tabular-nums">
-                    ({filteredFacilitators.length})
-                  </span>
-                </h2>
+          <div className="row g-3">
+            <div className="col-xl-3 col-sm-6">
+              <div className="card metis-stats-card h-100">
+                <div className="card-body p-3 d-flex align-items-center gap-3">
+                  <div className="metis-stats-icon">
+                    <i className="bi bi-people" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <div className="metis-stats-label">Total Users</div>
+                    <div className="h3 mb-0 fw-semibold tabular-nums text-heading">
+                      {facilitatorAccounts.length}
+                    </div>
+                  </div>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={openCreateAccountDrawer}
-                className="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
-              >
-                <i className="bx bx-plus fs-6" aria-hidden="true" />
-                <span>Add Account</span>
-              </button>
             </div>
-
-            <div className="cs-table-toolbar">
-              <div className="d-flex flex-wrap align-items-center gap-2">
-                <select
-                  aria-label="Filter accounts by role"
-                  value={accountRoleFilter}
-                  onChange={(e) =>
-                    setAccountRoleFilter(e.target.value as "all" | "1" | "2" | "3")
-                  }
-                  className="form-select form-select-sm"
-                  style={{ width: "auto", minWidth: 165 }}
-                >
-                  <option value="all">All Roles</option>
-                  <option value="1">Activity Facilitators</option>
-                  <option value="3">Department Heads</option>
-                  <option value="2">Admin Coordinators</option>
-                </select>
-
-                <input
-                  type="search"
-                  value={globalSearch}
-                  onChange={(e) => setGlobalSearch(e.target.value)}
-                  placeholder="Search name, email, or organization..."
-                  className="form-control form-control-sm"
-                  style={{ minWidth: 230, width: "auto" }}
-                />
+            <div className="col-xl-3 col-sm-6">
+              <div className="card metis-stats-card h-100">
+                <div className="card-body p-3 d-flex align-items-center gap-3">
+                  <div className="metis-stats-icon">
+                    <i className="bi bi-person-badge" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <div className="metis-stats-label">Facilitators</div>
+                    <div className="h3 mb-0 fw-semibold tabular-nums text-heading">
+                      {facilitatorsTotal}
+                    </div>
+                  </div>
+                </div>
               </div>
+            </div>
+            <div className="col-xl-3 col-sm-6">
+              <div className="card metis-stats-card h-100">
+                <div className="card-body p-3 d-flex align-items-center gap-3">
+                  <div className="metis-stats-icon">
+                    <i className="bi bi-building" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <div className="metis-stats-label">Department Heads</div>
+                    <div className="h3 mb-0 fw-semibold tabular-nums text-heading">
+                      {deptHeadsTotal}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="col-xl-3 col-sm-6">
+              <div className="card metis-stats-card h-100">
+                <div className="card-body p-3 d-flex align-items-center gap-3">
+                  <div className="metis-stats-icon">
+                    <i className="bi bi-shield-check" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <div className="metis-stats-label">Coordinators</div>
+                    <div className="h3 mb-0 fw-semibold tabular-nums text-heading">
+                      {coordinatorsTotal}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
 
-              <span className="small text-muted tabular-nums">
-                Showing {filteredFacilitators.length} of {facilitatorAccounts.length} accounts
-              </span>
+          <div className="card">
+            <div className="card-header">
+              <div className="row align-items-center g-2">
+                <div className="col">
+                  <h2 className="h5 card-title mb-0">Users Directory</h2>
+                </div>
+                <div className="col-auto">
+                  <div className="d-flex flex-wrap align-items-center gap-2">
+                    <div className="position-relative">
+                      <input
+                        type="search"
+                        value={globalSearch}
+                        onChange={(e) => setGlobalSearch(e.target.value)}
+                        placeholder="Search users..."
+                        className="form-control form-control-sm pe-4"
+                        style={{ width: 200 }}
+                      />
+                      <i className="bi bi-search position-absolute top-50 end-0 translate-middle-y me-2 text-muted small" />
+                    </div>
+
+                    <select
+                      aria-label="Filter users by role"
+                      value={accountRoleFilter}
+                      onChange={(e) =>
+                        setAccountRoleFilter(e.target.value as "all" | "1" | "2" | "3")
+                      }
+                      className="form-select form-select-sm"
+                      style={{ width: 165 }}
+                    >
+                      <option value="all">All Roles</option>
+                      <option value="1">Activity Facilitator</option>
+                      <option value="3">Department Head</option>
+                      <option value="2">Admin Coordinator</option>
+                    </select>
+
+                    <button
+                      type="button"
+                      onClick={openCreateAccountDrawer}
+                      className="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+                    >
+                      <i className="bi bi-person-plus" aria-hidden="true" />
+                      <span>Add User</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <div className="card-body p-0">
@@ -3295,12 +3390,12 @@ export function CoordinatorInterface({
                 <div className="p-5 text-center text-muted">
                   <div className="fw-medium text-heading mb-1">
                     {globalSearch.trim() || accountRoleFilter !== "all"
-                      ? "No matching accounts found"
-                      : "No school-issued accounts found"}
+                      ? "No matching users found"
+                      : "No users found in directory"}
                   </div>
                   <div className="small mb-3">
                     {globalSearch.trim() || accountRoleFilter !== "all"
-                      ? "Adjust the role filter or search text."
+                      ? "Adjust the role filter or search query."
                       : "Add a school-issued facilitator, department head, or coordinator account."}
                   </div>
                   <button
@@ -3308,45 +3403,63 @@ export function CoordinatorInterface({
                     onClick={openCreateAccountDrawer}
                     className="btn btn-sm btn-primary"
                   >
-                    Add Account
+                    Add User
                   </button>
                 </div>
               ) : (
-                <div className="table-responsive">
-                  <table className="table table-hover align-middle mb-0">
-                    <thead>
+                <div className="table-responsive cs-table-dropdown-safe">
+                  <table className="table table-hover align-middle mb-0 metis-orders-table">
+                    <thead className="table-light">
                       <tr>
-                        <th className="ps-4">ID</th>
-                        <th>Account Holder</th>
-                        <th>Organization / Office</th>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Organization</th>
                         <th>Role</th>
-                        <th>Activity</th>
-                        <th className="text-end pe-4">Actions</th>
+                        <th>Status</th>
+                        <th>Last Active</th>
+                        <th className="text-end" style={{ width: 96 }}>
+                          Actions
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredFacilitators.map((acc) => {
+                      {filteredFacilitators.map((acc, idx) => {
                         const isSelf =
                           acc.email.toLowerCase() === currentUser.email.toLowerCase();
+                        const isMenuOpen = openAccountMenuId === acc.id;
+                        const isNearBottom =
+                          filteredFacilitators.length > 2 &&
+                          idx >= filteredFacilitators.length - 2;
+
                         return (
                           <tr key={acc.id}>
-                            <td className="ps-4 font-monospace small text-muted text-nowrap">
-                              {acc.id}
-                            </td>
                             <td>
-                              <div className="d-flex align-items-center gap-2">
-                                <span className="fw-semibold small text-heading">
-                                  {acc.full_name}
-                                </span>
-                                {isSelf && (
-                                  <span className="cs-status-tag cs-status-muted">You</span>
-                                )}
+                              <div className="d-flex align-items-center">
+                                <img
+                                  src="/assets/images/avatar-placeholder.svg"
+                                  alt={acc.full_name}
+                                  width={32}
+                                  height={32}
+                                  className="rounded-circle me-2 flex-shrink-0"
+                                />
+                                <div>
+                                  <div className="fw-medium text-heading d-flex align-items-center gap-2">
+                                    <span>{acc.full_name}</span>
+                                    {isSelf && (
+                                      <span className="badge rounded-pill bg-secondary">You</span>
+                                    )}
+                                  </div>
+                                  <small className="text-muted font-monospace">ID: {acc.id}</small>
+                                </div>
                               </div>
-                              <div className="small text-muted">{acc.email}</div>
                             </td>
-                            <td className="small text-body">{acc.organization}</td>
+                            <td className="small text-body">{acc.email}</td>
+                            <td className="small text-muted">{acc.organization}</td>
                             <td>
                               <RoleTag roleId={acc.role_id} roleLabel={acc.role} />
+                            </td>
+                            <td>
+                              <span className="badge rounded-pill bg-success">{acc.status}</span>
                             </td>
                             <td className="small text-muted tabular-nums text-nowrap">
                               {acc.role_id === 1
@@ -3355,33 +3468,56 @@ export function CoordinatorInterface({
                                   } · ${acc.last_active}`
                                 : acc.last_active}
                             </td>
-                            <td className="text-end pe-4">
-                              <div className="d-inline-flex align-items-center gap-2">
+                            <td className="text-end">
+                              <div className="d-inline-block position-relative">
                                 <button
                                   type="button"
-                                  onClick={() => openEditAccountDrawer(acc)}
-                                  className="btn btn-sm btn-outline-secondary py-0 px-2"
-                                  style={{ fontSize: "0.78rem", height: 28 }}
-                                >
-                                  Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={isSelf}
-                                  title={
-                                    isSelf
-                                      ? "You cannot delete the active signed-in account"
-                                      : `Delete ${acc.full_name}`
-                                  }
-                                  onClick={() => {
-                                    setAcctDeleteError("");
-                                    setDeletingAccount(acc);
+                                  aria-label={`Actions for ${acc.full_name}`}
+                                  aria-expanded={isMenuOpen}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setOpenAccountMenuId(isMenuOpen ? null : acc.id);
                                   }}
-                                  className="btn btn-sm btn-outline-danger py-0 px-2"
-                                  style={{ fontSize: "0.78rem", height: 28 }}
+                                  className="btn btn-sm btn-outline-secondary"
                                 >
-                                  Delete
+                                  <i className="bi bi-three-dots" aria-hidden="true" />
                                 </button>
+
+                                {isMenuOpen && (
+                                  <div
+                                    className={`cs-action-menu${isNearBottom ? " dropup" : ""}`}
+                                    role="menu"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      className="cs-action-menu-item"
+                                      onClick={() => {
+                                        setOpenAccountMenuId(null);
+                                        openEditAccountDrawer(acc);
+                                      }}
+                                    >
+                                      <i className="bi bi-pencil" aria-hidden="true" />
+                                      <span>Edit User</span>
+                                    </button>
+                                    <div className="cs-action-menu-divider" />
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      disabled={isSelf}
+                                      className="cs-action-menu-item text-danger"
+                                      onClick={() => {
+                                        setOpenAccountMenuId(null);
+                                        setAcctDeleteError("");
+                                        setDeletingAccount(acc);
+                                      }}
+                                    >
+                                      <i className="bi bi-trash" aria-hidden="true" />
+                                      <span>{isSelf ? "Active Session" : "Delete User"}</span>
+                                    </button>
+                                  </div>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -3600,7 +3736,8 @@ export function CoordinatorInterface({
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {activeNav === "engagement" && (
         <div className="d-flex flex-column gap-4">
@@ -3670,52 +3807,52 @@ export function CoordinatorInterface({
           </div>
 
           <div className="card">
-            <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-              <h2 className="h5 card-title mb-0">Per-Event Engagement Record</h2>
-              <button
-                type="button"
-                disabled={engagementRows.length === 0}
-                onClick={() => downloadEventReportsCsv(engagementRows)}
-                className="btn btn-sm btn-outline-secondary"
-              >
-                Export CSV
-              </button>
-            </div>
+            <div className="card-header">
+              <div className="row align-items-center g-2">
+                <div className="col">
+                  <h2 className="h5 card-title mb-0">Per-Event Engagement Record</h2>
+                </div>
+                <div className="col-auto">
+                  <div className="d-flex flex-wrap align-items-center gap-2">
+                    <select
+                      aria-label="Filter record by status"
+                      value={engagementStatusFilter}
+                      onChange={(e) => setEngagementStatusFilter(e.target.value)}
+                      className="form-select form-select-sm"
+                      style={{ width: 145 }}
+                    >
+                      <option value="all">All Status</option>
+                      <option value="approved">Approved</option>
+                      <option value="pending">Pending</option>
+                      <option value="revision">Needs Revision</option>
+                      <option value="rejected">Rejected</option>
+                    </select>
 
-            <div className="cs-table-toolbar">
-              <div className="d-flex flex-wrap align-items-center gap-2">
-                <select
-                  aria-label="Filter record by status"
-                  value={engagementStatusFilter}
-                  onChange={(e) => setEngagementStatusFilter(e.target.value)}
-                  className="form-select form-select-sm"
-                  style={{ width: "auto", minWidth: 145 }}
-                >
-                  <option value="all">All Statuses</option>
-                  <option value="approved">Approved</option>
-                  <option value="pending">Pending</option>
-                  <option value="revision">Needs Revision</option>
-                  <option value="rejected">Rejected</option>
-                </select>
+                    <select
+                      aria-label="Sort engagement record"
+                      value={engagementSortBy}
+                      onChange={(e) =>
+                        setEngagementSortBy(e.target.value as "date" | "reach" | "rate")
+                      }
+                      className="form-select form-select-sm"
+                      style={{ width: 165 }}
+                    >
+                      <option value="date">Sort: Most Recent</option>
+                      <option value="reach">Sort: Highest Reach</option>
+                      <option value="rate">Sort: Response Rate</option>
+                    </select>
 
-                <select
-                  aria-label="Sort engagement record"
-                  value={engagementSortBy}
-                  onChange={(e) =>
-                    setEngagementSortBy(e.target.value as "date" | "reach" | "rate")
-                  }
-                  className="form-select form-select-sm"
-                  style={{ width: "auto", minWidth: 165 }}
-                >
-                  <option value="date">Sort: Most Recent</option>
-                  <option value="reach">Sort: Highest Reach</option>
-                  <option value="rate">Sort: Response Rate</option>
-                </select>
+                    <button
+                      type="button"
+                      disabled={engagementRows.length === 0}
+                      onClick={() => downloadEventReportsCsv(engagementRows)}
+                      className="btn btn-sm btn-outline-secondary"
+                    >
+                      Export CSV
+                    </button>
+                  </div>
+                </div>
               </div>
-
-              <span className="small text-muted tabular-nums">
-                {engagementRows.length} event{engagementRows.length === 1 ? "" : "s"}
-              </span>
             </div>
 
             <div className="card-body p-0">
@@ -3725,17 +3862,17 @@ export function CoordinatorInterface({
                 </div>
               ) : (
                 <div className="table-responsive">
-                  <table className="table table-hover align-middle mb-0">
-                    <thead>
+                  <table className="table table-hover align-middle mb-0 metis-orders-table">
+                    <thead className="table-light">
                       <tr>
-                        <th className="ps-4">Event</th>
+                        <th>Event</th>
                         <th>Date</th>
                         <th>Status</th>
                         <th className="text-end">Reach</th>
                         <th className="text-end">Answered</th>
                         <th className="text-end">Unread</th>
                         <th className="text-end">Response Rate</th>
-                        <th className="text-end pe-4">Rating</th>
+                        <th className="text-end">Rating</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -3754,11 +3891,9 @@ export function CoordinatorInterface({
                                 setExpandedRecordEventId(isExpanded ? null : row.eventId)
                               }
                             >
-                              <td className="ps-4">
-                                <div className="fw-semibold small text-heading">{row.title}</div>
-                                <div className="text-muted" style={{ fontSize: "0.76rem" }}>
-                                  {row.organization}
-                                </div>
+                              <td>
+                                <div className="fw-medium text-heading">{row.title}</div>
+                                <small className="text-muted">{row.organization}</small>
                               </td>
                               <td className="small text-muted text-nowrap tabular-nums">
                                 {formatEventDateDisplay(row.eventDate)}
@@ -3793,7 +3928,7 @@ export function CoordinatorInterface({
                                   </span>
                                 </div>
                               </td>
-                              <td className="text-end pe-4 tabular-nums small text-body text-nowrap">
+                              <td className="text-end tabular-nums small text-body text-nowrap">
                                 {row.meanRating !== null ? `${row.meanRating.toFixed(1)} / 5` : "—"}
                               </td>
                             </tr>

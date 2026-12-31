@@ -1,16 +1,20 @@
 import React, { useEffect, useRef, useState } from "react";
 
+export interface MetisNavChildItem {
+  id: string;
+  label: string;
+  badge?: string | number;
+  badgeVariant?: "primary" | "danger" | "warning" | "secondary" | "success";
+}
+
 export interface MetisNavItem {
   id: string;
   label: string;
-  /** Icon name (supports Boxicons bx-* or Bootstrap Icons bi-* mapped cleanly to Boxicons) */
   icon: string;
-  /** Optional count badge */
   badge?: string | number;
-  /** Optional badge color variant */
   badgeVariant?: "primary" | "danger" | "warning" | "secondary" | "success";
-  /** Optional section heading rendered above this nav item */
   section?: string;
+  children?: MetisNavChildItem[];
 }
 
 export interface MetisBreadcrumbItem {
@@ -39,13 +43,16 @@ export interface MetisShellProps {
   children: React.ReactNode;
 }
 
-const BADGE_CLASSES: Record<NonNullable<MetisNavItem["badgeVariant"]>, string> = {
-  primary: "bg-label-primary",
-  danger: "bg-label-danger",
-  warning: "bg-label-warning",
-  secondary: "bg-label-secondary",
-  success: "bg-label-success",
-};
+const THEME_STORAGE_KEY = "campussync_theme";
+
+function readStoredTheme(): "light" | "dark" {
+  if (typeof window === "undefined") return "light";
+  try {
+    return window.localStorage.getItem(THEME_STORAGE_KEY) === "dark" ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
 
 const BI_TO_BX_MAP: Record<string, string> = {
   "bi-speedometer2": "bx bx-home-circle",
@@ -73,7 +80,6 @@ export function MetisShell({
   onSelectNav,
   userName,
   userEmail,
-  userRoleLabel,
   onLogout,
   searchValue,
   onSearchChange,
@@ -88,7 +94,34 @@ export function MetisShell({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark">(readStoredTheme);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    navItems.forEach((item) => {
+      if (item.children?.some((c) => c.id === activeNavId)) {
+        initial[item.id] = true;
+      }
+    });
+    return initial;
+  });
   const userMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-bs-theme", theme);
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    navItems.forEach((item) => {
+      if (item.children?.some((c) => c.id === activeNavId)) {
+        setOpenGroups((prev) => (prev[item.id] ? prev : { ...prev, [item.id]: true }));
+      }
+    });
+  }, [activeNavId, navItems]);
 
   useEffect(() => {
     if (!userMenuOpen) return;
@@ -142,7 +175,6 @@ export function MetisShell({
       </a>
 
       <div className="layout-container">
-        {/* Full-Height Vertical Sidebar */}
         <aside
           id="layout-menu"
           className={`layout-menu menu-vertical${mobileMenuOpen ? " show" : ""}`}
@@ -187,8 +219,13 @@ export function MetisShell({
 
           <ul className="menu-inner">
             {navItems.map((item) => {
-              const isActive = item.id === activeNavId;
-              const badgeClass = BADGE_CLASSES[item.badgeVariant ?? "secondary"];
+              const hasChildren = Boolean(item.children && item.children.length > 0);
+              const hasActiveChild = Boolean(
+                item.children?.some((child) => child.id === activeNavId)
+              );
+              const isActive = !hasChildren && item.id === activeNavId;
+              const isOpen = hasChildren && Boolean(openGroups[item.id]);
+
               return (
                 <React.Fragment key={item.id}>
                   {item.section && (
@@ -196,58 +233,91 @@ export function MetisShell({
                       <span>{item.section}</span>
                     </li>
                   )}
-                  <li className={`menu-item${isActive ? " active" : ""}`}>
+                  <li
+                    className={`menu-item${isActive ? " active" : ""}${
+                      hasChildren ? " has-sub" : ""
+                    }${isOpen ? " open" : ""}${hasActiveChild ? " has-active-child" : ""}`}
+                  >
                     <button
                       type="button"
                       className="menu-link"
                       aria-current={isActive ? "page" : undefined}
+                      aria-expanded={hasChildren ? isOpen : undefined}
                       title={sidebarCollapsed ? item.label : undefined}
-                      onClick={() => handleSelectNavItem(item.id)}
+                      onClick={() => {
+                        if (hasChildren) {
+                          if (sidebarCollapsed) {
+                            setSidebarCollapsed(false);
+                            setOpenGroups((prev) => ({ ...prev, [item.id]: true }));
+                          } else {
+                            setOpenGroups((prev) => ({ ...prev, [item.id]: !prev[item.id] }));
+                          }
+                        } else {
+                          handleSelectNavItem(item.id);
+                        }
+                      }}
                     >
                       <i
                         className={`menu-icon ${resolveMenuIconClass(item.icon)}`}
                         aria-hidden="true"
                       />
                       <span className="menu-label text-truncate">{item.label}</span>
-                      {item.badge !== undefined &&
+                      {!hasChildren &&
+                        item.badge !== undefined &&
                         item.badge !== "" &&
                         item.badge !== 0 && (
-                          <span
-                            className={`badge rounded-1 ms-auto menu-badge tabular-nums ${badgeClass}`}
-                          >
+                          <span className="metis-notif-badge ms-auto menu-badge">
                             {item.badge}
                           </span>
                         )}
+                      {hasChildren && (
+                        <i className="bx bx-chevron-down menu-caret" aria-hidden="true" />
+                      )}
                     </button>
+
+                    {hasChildren && isOpen && (
+                      <ul className="menu-sub">
+                        {item.children!.map((child) => {
+                          const childActive = child.id === activeNavId;
+                          return (
+                            <li
+                              key={child.id}
+                              className={`menu-sub-item${childActive ? " active" : ""}`}
+                            >
+                              <button
+                                type="button"
+                                className="menu-sub-link"
+                                aria-current={childActive ? "page" : undefined}
+                                onClick={() => handleSelectNavItem(child.id)}
+                              >
+                                <span className="text-truncate">{child.label}</span>
+                                {child.badge !== undefined &&
+                                  child.badge !== "" &&
+                                  child.badge !== 0 && (
+                                    <span className="metis-notif-badge ms-auto">
+                                      {child.badge}
+                                    </span>
+                                  )}
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
                   </li>
                 </React.Fragment>
               );
             })}
           </ul>
-
-          <div className="menu-footer">
-            <button
-              type="button"
-              className="menu-link text-danger w-100 mx-0"
-              onClick={onLogout}
-              title="Log Out"
-            >
-              <i className="menu-icon bx bx-power-off" aria-hidden="true" />
-              <span className="menu-footer-text">Log Out</span>
-            </button>
-          </div>
         </aside>
 
-        {/* Mobile Overlay */}
         <div
           className={`layout-overlay${mobileMenuOpen ? " show" : ""}`}
           onClick={() => setMobileMenuOpen(false)}
           aria-hidden="true"
         />
 
-        {/* Right Layout Page */}
         <div className="layout-page">
-          {/* Detached Floating Top Navbar */}
           <nav id="layout-navbar" className="layout-navbar" aria-label="Top navigation">
             <button
               type="button"
@@ -283,55 +353,84 @@ export function MetisShell({
               </div>
             )}
 
-            {/* Right slot: Portal badge + clean text-only account menu (zero human profile icons) */}
             <div className="d-flex align-items-center gap-2 ms-auto flex-shrink-0">
-              <span className="badge bg-label-primary d-none d-md-inline-flex align-items-center py-2 px-2">
-                {portalBadge}
-              </span>
-
               {headerActions}
+
+              <button
+                type="button"
+                className="metis-header-btn"
+                onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
+                aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+                title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              >
+                <i
+                  className={`bi ${theme === "dark" ? "bi-sun" : "bi-moon"} fs-5`}
+                  aria-hidden="true"
+                />
+              </button>
 
               <div className="dropdown" ref={userMenuRef}>
                 <button
                   type="button"
-                  className="btn btn-sm btn-light border d-flex align-items-center gap-2 px-2 px-sm-3 py-1"
+                  className="metis-header-btn"
                   onClick={() => setUserMenuOpen((prev) => !prev)}
                   aria-expanded={userMenuOpen}
                   aria-haspopup="menu"
                   aria-label="Account menu"
                 >
-                  <span
-                    className="small fw-medium text-heading text-truncate"
-                    style={{ maxWidth: 160 }}
-                  >
-                    {userName}
+                  <img
+                    src="/assets/images/avatar-placeholder.svg"
+                    alt={userName}
+                    width={28}
+                    height={28}
+                    className="rounded-circle flex-shrink-0"
+                  />
+                  <span className="d-none d-sm-flex flex-column text-start lh-sm">
+                    <span
+                      className="small fw-medium text-heading text-truncate"
+                      style={{ maxWidth: 150 }}
+                    >
+                      {userName}
+                    </span>
+                    <span className="text-muted text-truncate" style={{ fontSize: "0.72rem", maxWidth: 150 }}>
+                      {portalBadge}
+                    </span>
                   </span>
-                  <i className="bx bx-chevron-down text-muted" aria-hidden="true" />
+                  <i className="bi bi-chevron-down small text-muted" aria-hidden="true" />
                 </button>
 
                 {userMenuOpen && (
                   <ul
                     className="dropdown-menu dropdown-menu-end show"
                     role="menu"
-                    style={{ right: 0, left: "auto", minWidth: "14.5rem" }}
+                    style={{ right: 0, left: "auto", minWidth: "15.5rem" }}
                   >
                     <li className="px-3 py-2">
-                      <div className="fw-semibold small text-heading text-truncate">
-                        {userName}
+                      <div className="d-flex align-items-center gap-2">
+                        <img
+                          src="/assets/images/avatar-placeholder.svg"
+                          alt={userName}
+                          width={34}
+                          height={34}
+                          className="rounded-circle flex-shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <div className="fw-semibold small text-heading text-truncate">
+                            {userName}
+                          </div>
+                          <div className="text-muted text-truncate" style={{ fontSize: "0.74rem" }}>
+                            {portalBadge}
+                          </div>
+                        </div>
                       </div>
                       {userEmail && (
                         <div
-                          className="text-muted text-truncate"
+                          className="text-muted text-truncate mt-2 pt-2 border-top"
                           style={{ fontSize: "0.75rem" }}
                         >
                           {userEmail}
                         </div>
                       )}
-                      <div className="mt-1">
-                        <span className="badge bg-label-secondary">
-                          {userRoleLabel || portalBadge}
-                        </span>
-                      </div>
                     </li>
                     <li>
                       <hr className="dropdown-divider my-1" />
@@ -346,8 +445,8 @@ export function MetisShell({
                           onLogout();
                         }}
                       >
-                        <i className="bx bx-power-off" aria-hidden="true" />
-                        <span>Log Out</span>
+                        <i className="bi bi-box-arrow-right" aria-hidden="true" />
+                        <span>Logout</span>
                       </button>
                     </li>
                   </ul>
@@ -356,7 +455,6 @@ export function MetisShell({
             </div>
           </nav>
 
-          {/* Main Content Wrapper */}
           <div className="content-wrapper">
             <main id="main-content" className="container-xxl flex-grow-1 container-p-y">
               {breadcrumbs && breadcrumbs.length > 0 && (
@@ -406,9 +504,11 @@ export function MetisShell({
             </main>
 
             <footer className="content-footer">
-              <div className="container-xxl d-flex flex-wrap justify-content-between align-items-center gap-2 px-0">
-                <span>&copy; 2026 CampusSync &middot; {portalLabel}</span>
-                <span>Student Activities Event Clearance</span>
+              <div className="container-xxl d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span>
+                  &copy; {new Date().getFullYear()} CampusSync &middot; Asia Pacific College
+                </span>
+                <span>{portalLabel}</span>
               </div>
             </footer>
           </div>
