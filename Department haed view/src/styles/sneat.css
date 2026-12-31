@@ -121,7 +121,7 @@ h6,
 .form-select {
   border-color: #d9dee3;
   color: #384551;
-  border-radius: 0.375rem;
+  border-radius: 0.25rem;
   font-size: 0.875rem;
 }
 
@@ -197,8 +197,65 @@ h6,
 .card {
   background-color: var(--sneat-paper-bg);
   border: 1px solid var(--bs-border-color);
-  border-radius: 0.5rem;
+  border-radius: 0.25rem;
   box-shadow: none;
+}
+
+/* Twitch-inspired tiered surface hierarchy:
+   - Sharp 0px corners for dense data tables, queues, and noticeboard lists
+   - Smooth 12px curves for individual KPI / stat number boxes
+   - Unboxed transparent sections separated by crisp 1px hairline dividers */
+.card:has(.table),
+.card:has(.metis-orders-table),
+.cs-sharp-panel {
+  border-radius: 0 !important;
+}
+
+.cs-kpi-card,
+.metis-stats-card {
+  background-color: var(--sneat-paper-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.75rem !important;
+  box-shadow: none;
+  transition: border-color 0.15s ease;
+}
+
+.cs-kpi-card:hover,
+.metis-stats-card:hover {
+  border-color: #c4c9d4;
+}
+
+.cs-unboxed-hero {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--bs-border-color);
+  border-radius: 0;
+  padding: 0.25rem 0 1.25rem;
+}
+
+.cs-unboxed-section {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.cs-unboxed-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0 0 0.75rem;
+  border-bottom: 1px solid var(--bs-border-color);
+}
+
+.cs-unboxed-body {
+  padding: 1rem 0 0;
+}
+
+.cs-unboxed-divider {
+  border-top: 1px solid var(--bs-border-color);
+  padding-top: 1.5rem;
 }
 
 .card-header {
@@ -1347,7 +1404,7 @@ h6,
   grid-template-columns: repeat(2, minmax(0, 1fr));
   background-color: var(--sneat-paper-bg);
   border: 1px solid var(--bs-border-color);
-  border-radius: 0.5rem;
+  border-radius: 0;
   box-shadow: none;
   overflow: hidden;
 }
@@ -1950,10 +2007,22 @@ h6,
 }
 
 [data-bs-theme="dark"] .card,
+[data-bs-theme="dark"] .cs-kpi-card,
 [data-bs-theme="dark"] .cs-metric-strip,
 [data-bs-theme="dark"] .metis-sticky-actions {
   background-color: #18181b;
   border: 1px solid #27272a;
+}
+
+[data-bs-theme="dark"] .cs-kpi-card:hover,
+[data-bs-theme="dark"] .metis-stats-card:hover {
+  border-color: #3f3f46;
+}
+
+[data-bs-theme="dark"] .cs-unboxed-hero,
+[data-bs-theme="dark"] .cs-unboxed-header,
+[data-bs-theme="dark"] .cs-unboxed-divider {
+  border-color: #27272a;
 }
 
 [data-bs-theme="dark"] .card-header,
@@ -2174,7 +2243,7 @@ h6,
   background-color: #ffffff;
   border: 1px solid var(--bs-border-color);
   border-top: 3px solid #ea7023;
-  border-radius: 0.375rem;
+  border-radius: 0;
   overflow: hidden;
 }
 
