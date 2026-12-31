@@ -41,7 +41,7 @@ export function MetisApexChart({
       ...options,
       theme: { mode: dark ? "dark" : "light", ...options.theme },
       chart: {
-        fontFamily: '"Public Sans", -apple-system, BlinkMacSystemFont, sans-serif',
+        fontFamily: '"Roobert", "Inter Variable", "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif',
         background: "transparent",
         foreColor: dark ? "#a1a1aa" : "#566a7f",
         toolbar: { show: false },
