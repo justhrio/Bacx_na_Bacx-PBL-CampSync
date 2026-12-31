@@ -109,6 +109,7 @@ export function MetisShell({
     itemId: string;
     top: number;
     left: number;
+    pinned?: boolean;
   } | null>(null);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
@@ -289,19 +290,20 @@ export function MetisShell({
   const scheduleFlyoutClose = () => {
     clearFlyoutTimer();
     flyoutCloseTimerRef.current = window.setTimeout(() => {
-      setRailFlyout(null);
+      setRailFlyout((prev) => (prev?.pinned ? prev : null));
     }, 150);
   };
 
-  const openFlyoutForButton = (itemId: string, buttonEl: HTMLElement) => {
+  const openFlyoutForButton = (itemId: string, buttonEl: HTMLElement, pinned = false) => {
     clearFlyoutTimer();
     const rect = buttonEl.getBoundingClientRect();
     const maxTop = Math.max(60, window.innerHeight - 200);
-    setRailFlyout({
+    setRailFlyout((prev) => ({
       itemId,
       top: Math.min(rect.top, maxTop),
       left: rect.right + 8,
-    });
+      pinned: pinned || (prev?.itemId === itemId ? prev.pinned : false),
+    }));
   };
 
   const handleSelectNavItem = (id: string) => {
@@ -683,7 +685,7 @@ export function MetisShell({
                       title={isShowingIconsOnly ? item.label : undefined}
                       onMouseEnter={(e) => {
                         if (hasChildren && isShowingIconsOnly) {
-                          openFlyoutForButton(item.id, e.currentTarget);
+                          openFlyoutForButton(item.id, e.currentTarget, false);
                         }
                       }}
                       onMouseLeave={() => {
@@ -694,10 +696,10 @@ export function MetisShell({
                       onClick={(e) => {
                         if (hasChildren) {
                           if (isShowingIconsOnly) {
-                            if (railFlyout?.itemId === item.id) {
+                            if (railFlyout?.itemId === item.id && railFlyout.pinned) {
                               setRailFlyout(null);
                             } else {
-                              openFlyoutForButton(item.id, e.currentTarget);
+                              openFlyoutForButton(item.id, e.currentTarget, true);
                             }
                           } else {
                             setOpenGroups((prev) => ({ ...prev, [item.id]: !prev[item.id] }));
