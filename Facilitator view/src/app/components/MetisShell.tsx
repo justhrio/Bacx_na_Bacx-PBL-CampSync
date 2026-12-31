@@ -245,7 +245,6 @@ export function MetisShell({
 
   const handleSelectNavItem = (id: string) => {
     onSelectNav(id);
-    setMobileDrawerMode("closed");
     setQuickQuery("");
     setQuickFocused(false);
     setMobileSearchOpen(false);
@@ -311,7 +310,7 @@ export function MetisShell({
     <div
       className={`layout-wrapper layout-content-navbar${
         !isMobileViewport && sidebarCollapsed ? " layout-menu-collapsed" : ""
-      }`}
+      }${isMobileViewport && mobileDrawerMode !== "closed" ? " mobile-rail-open" : ""}`}
     >
       <a href="#main-content" className="skip-link">
         Skip to main content
@@ -595,11 +594,6 @@ export function MetisShell({
 
               return (
                 <React.Fragment key={item.id}>
-                  {item.section && (
-                    <li className="menu-header">
-                      <span>{item.section}</span>
-                    </li>
-                  )}
                   <li
                     className={`menu-item${isActive ? " active" : ""}${
                       hasChildren ? " has-sub" : ""
@@ -682,12 +676,6 @@ export function MetisShell({
             })}
           </ul>
         </aside>
-
-        <div
-          className={`layout-overlay${isMobileMenuOpen ? " show" : ""}`}
-          onClick={() => setMobileDrawerMode("closed")}
-          aria-hidden="true"
-        />
 
         <div className="layout-page">
           <div className="content-wrapper">
