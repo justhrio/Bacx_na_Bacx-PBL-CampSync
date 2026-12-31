@@ -375,8 +375,6 @@ export function DepartmentHeadInterface({
       id: "Event Surveys",
       label: "Event Surveys",
       icon: "bi-ui-checks",
-      badge: surveys.length || undefined,
-      badgeVariant: "secondary",
       section: "Evaluation & Reporting",
     },
     {

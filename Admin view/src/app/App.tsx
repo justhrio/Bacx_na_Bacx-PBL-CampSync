@@ -1126,12 +1126,7 @@ export function CoordinatorInterface({
       children: [
         { id: "surveys", label: "Post-Event Surveys" },
         { id: "engagement", label: "Engagement Analytics" },
-        {
-          id: "mailing",
-          label: "Mailing List",
-          badge: activeAliasesCount || undefined,
-          badgeVariant: "secondary",
-        },
+        { id: "mailing", label: "Mailing List" },
       ],
     },
     {

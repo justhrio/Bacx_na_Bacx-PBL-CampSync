@@ -629,8 +629,6 @@ export function FacilitatorInterface({
       id: "submitted",
       label: "Submitted Proposals",
       icon: "bi-folder2-open",
-      badge: events.length || undefined,
-      badgeVariant: "secondary",
     },
     {
       id: "reports",
