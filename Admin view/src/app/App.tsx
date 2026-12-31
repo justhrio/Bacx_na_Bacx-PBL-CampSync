@@ -1272,55 +1272,49 @@ export function CoordinatorInterface({
 
       {activeNav === "home" && (
         <div className="d-flex flex-column gap-4">
-          {/* Authentic Sneat 8/4 Overview Row */}
-          <div className="row g-4">
+          {/* Unboxed Overview Hero + Smooth-Curved KPI Stat Boxes */}
+          <div className="row g-4 align-items-center cs-unboxed-hero">
             <div className="col-lg-8">
-              <div className="card h-100">
-                <div className="d-flex align-items-center row h-100">
-                  <div className="col-sm-7">
-                    <div className="card-body">
-                      <h2 className="card-title text-primary mb-2">
-                        Student Activities Office Clearance Queue
-                      </h2>
-                      <p className="mb-3 small text-muted">
-                        Currently tracking{" "}
-                        <span className="fw-semibold text-heading tabular-nums">
-                          {pendingReviewEvents.length} pending
-                        </span>{" "}
-                        proposals ({p1UrgentCount} urgent P1) and{" "}
-                        <span className="fw-semibold text-heading tabular-nums">
-                          {approvedEvents.length} approved
-                        </span>{" "}
-                        campus events across {facilitatorAccounts.length} registered facilitators.
-                      </p>
-                      <div className="d-flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setActiveNav("approvals")}
-                          className="btn btn-sm btn-primary"
-                        >
-                          Open Pending Queue
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setActiveNav("surveys")}
-                          className="btn btn-sm btn-outline-primary"
-                        >
-                          Manage Surveys
-                        </button>
-                      </div>
-                    </div>
+              <div className="d-flex align-items-center row g-3">
+                <div className="col-sm-7">
+                  <h2 className="h4 fw-bold text-primary mb-2">
+                    Student Activities Office Clearance Queue
+                  </h2>
+                  <p className="mb-3 small text-muted">
+                    Currently tracking{" "}
+                    <span className="fw-semibold text-heading tabular-nums">
+                      {pendingReviewEvents.length} pending
+                    </span>{" "}
+                    proposals ({p1UrgentCount} urgent P1) and{" "}
+                    <span className="fw-semibold text-heading tabular-nums">
+                      {approvedEvents.length} approved
+                    </span>{" "}
+                    campus events across {facilitatorAccounts.length} registered facilitators.
+                  </p>
+                  <div className="d-flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveNav("approvals")}
+                      className="btn btn-sm btn-primary"
+                    >
+                      Open Pending Queue
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveNav("surveys")}
+                      className="btn btn-sm btn-outline-primary"
+                    >
+                      Manage Surveys
+                    </button>
                   </div>
-                  <div className="col-sm-5 text-center text-sm-end align-self-end">
-                    <div className="card-body pb-0 px-0 px-md-4">
-                      <img
-                        src="/assets/img/illustrations/man-with-laptop.png"
-                        height={138}
-                        alt="Admin workspace illustration"
-                        style={{ maxWidth: "100%", height: "auto", maxHeight: 145 }}
-                      />
-                    </div>
-                  </div>
+                </div>
+                <div className="col-sm-5 text-center text-sm-end">
+                  <img
+                    src="/assets/img/illustrations/man-with-laptop.png"
+                    height={138}
+                    alt="Admin workspace illustration"
+                    style={{ maxWidth: "100%", height: "auto", maxHeight: 145 }}
+                  />
                 </div>
               </div>
             </div>
@@ -1328,7 +1322,7 @@ export function CoordinatorInterface({
             <div className="col-lg-4">
               <div className="row g-3 h-100">
                 <div className="col-6">
-                  <div className="card h-100">
+                  <div className="card cs-kpi-card h-100">
                     <div className="card-body p-3">
                       <div className="d-flex align-items-center justify-content-between mb-2">
                         <img
@@ -1348,7 +1342,7 @@ export function CoordinatorInterface({
                   </div>
                 </div>
                 <div className="col-6">
-                  <div className="card h-100">
+                  <div className="card cs-kpi-card h-100">
                     <div className="card-body p-3">
                       <div className="d-flex align-items-center justify-content-between mb-2">
                         <img
@@ -1368,7 +1362,7 @@ export function CoordinatorInterface({
                   </div>
                 </div>
                 <div className="col-6">
-                  <div className="card h-100">
+                  <div className="card cs-kpi-card h-100">
                     <div className="card-body p-3">
                       <div className="d-flex align-items-center justify-content-between mb-2">
                         <img
@@ -1386,7 +1380,7 @@ export function CoordinatorInterface({
                   </div>
                 </div>
                 <div className="col-6">
-                  <div className="card h-100">
+                  <div className="card cs-kpi-card h-100">
                     <div className="card-body p-3">
                       <div className="d-flex align-items-center justify-content-between mb-2">
                         <img
@@ -1409,10 +1403,10 @@ export function CoordinatorInterface({
             </div>
           </div>
 
-          {/* 8/4 Metis Overview Row: ApexCharts Engagement Overview + Announcements Activity Feed */}
+          {/* 8/4 Overview Row: Sharp Chart Panel + Unboxed Active Announcements Rail */}
           <div className="row g-4">
             <div className="col-lg-8">
-              <div className="card h-100">
+              <div className="card cs-sharp-panel h-100">
                 <div className="card-header d-flex justify-content-between align-items-center">
                   <h2 className="h5 card-title mb-0">Event Reach &amp; Evaluation Overview</h2>
                   <button
@@ -1436,14 +1430,14 @@ export function CoordinatorInterface({
             </div>
 
             <div className="col-lg-4">
-              <div className="card card-fill-row h-100">
-                <div className="card-header d-flex justify-content-between align-items-center">
+              <section className="cs-unboxed-section h-100">
+                <div className="cs-unboxed-header">
                   <h2 className="h5 card-title mb-0">Active Announcements</h2>
-                  <span className="badge bg-light text-secondary border">
+                  <span className="badge bg-light text-secondary border tabular-nums">
                     {announcements.length}
                   </span>
                 </div>
-                <div className="card-body">
+                <div className="cs-unboxed-body">
                   {announcements.length === 0 ? (
                     <div className="py-5 text-center text-muted small">
                       No institutional announcements published yet.
@@ -1465,18 +1459,18 @@ export function CoordinatorInterface({
                     </div>
                   )}
                 </div>
-              </div>
+              </section>
             </div>
           </div>
 
-          {/* 6/6 Metis Row: Broadcast Announcement Composer + Status Distribution Donut */}
-          <div className="row g-4">
+          {/* Unboxed Broadcast Composer + Sharp Status Distribution Panel */}
+          <div className="row g-4 cs-unboxed-divider">
             <div className="col-lg-7">
-              <div className="card h-100">
-                <div className="card-header">
+              <section className="cs-unboxed-section h-100">
+                <div className="cs-unboxed-header">
                   <h2 className="h5 card-title mb-0">Broadcast Facilitator Announcement</h2>
                 </div>
-                <div className="card-body">
+                <div className="cs-unboxed-body">
                   <form
                     onSubmit={handlePublishAnnouncement}
                     noValidate
@@ -1529,11 +1523,11 @@ export function CoordinatorInterface({
                     </div>
                   </form>
                 </div>
-              </div>
+              </section>
             </div>
 
             <div className="col-lg-5">
-              <div className="card h-100">
+              <div className="card cs-sharp-panel h-100">
                 <div className="card-header">
                   <h2 className="h5 card-title mb-0">Proposal Status Distribution</h2>
                 </div>

@@ -1035,62 +1035,56 @@ export function FacilitatorInterface({
             </div>
           </section>
 
-          {/* 2. Authentic Sneat 8/4 Overview Row (Real Sneat Illustration + Unicons KPI Cards) */}
-          <div className="row g-4">
+          {/* 2. Unboxed Clearance Hub Hero + Smooth-Curved KPI Stat Boxes */}
+          <div className="row g-4 align-items-center cs-unboxed-hero">
             <div className="col-lg-8">
-              <div className="card h-100">
-                <div className="d-flex align-items-center row h-100">
-                  <div className="col-sm-7">
-                    <div className="card-body">
-                      <h2 className="card-title text-primary mb-2">
-                        {currentUser?.organization || "Student Organization"} Clearance Hub
-                      </h2>
-                      <p className="mb-3 small text-muted">
-                        You have{" "}
-                        <span className="fw-semibold text-heading tabular-nums">
-                          {approvedCount} approved
-                        </span>
-                        ,{" "}
-                        <span className="fw-semibold text-heading tabular-nums">
-                          {pendingCount} pending
-                        </span>
-                        , and{" "}
-                        <span className="fw-semibold text-heading tabular-nums">
-                          {revisionEvents.length} revision
-                        </span>{" "}
-                        proposal{events.length === 1 ? "" : "s"} in the APC clearance workflow.
-                      </p>
-                      <div className="d-flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            resetForm();
-                            setActiveNav("submit");
-                          }}
-                          className="btn btn-sm btn-primary"
-                        >
-                          Submit Proposal
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setActiveNav("submitted")}
-                          className="btn btn-sm btn-outline-primary"
-                        >
-                          View Submissions
-                        </button>
-                      </div>
-                    </div>
+              <div className="d-flex align-items-center row g-3">
+                <div className="col-sm-7">
+                  <h2 className="h4 fw-bold text-primary mb-2">
+                    {currentUser?.organization || "Student Organization"} Clearance Hub
+                  </h2>
+                  <p className="mb-3 small text-muted">
+                    You have{" "}
+                    <span className="fw-semibold text-heading tabular-nums">
+                      {approvedCount} approved
+                    </span>
+                    ,{" "}
+                    <span className="fw-semibold text-heading tabular-nums">
+                      {pendingCount} pending
+                    </span>
+                    , and{" "}
+                    <span className="fw-semibold text-heading tabular-nums">
+                      {revisionEvents.length} revision
+                    </span>{" "}
+                    proposal{events.length === 1 ? "" : "s"} in the APC clearance workflow.
+                  </p>
+                  <div className="d-flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        resetForm();
+                        setActiveNav("submit");
+                      }}
+                      className="btn btn-sm btn-primary"
+                    >
+                      Submit Proposal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveNav("submitted")}
+                      className="btn btn-sm btn-outline-primary"
+                    >
+                      View Submissions
+                    </button>
                   </div>
-                  <div className="col-sm-5 text-center text-sm-end align-self-end">
-                    <div className="card-body pb-0 px-0 px-md-4">
-                      <img
-                        src="/assets/img/illustrations/man-with-laptop.png"
-                        height={138}
-                        alt="Facilitator workspace illustration"
-                        style={{ maxWidth: "100%", height: "auto", maxHeight: 145 }}
-                      />
-                    </div>
-                  </div>
+                </div>
+                <div className="col-sm-5 text-center text-sm-end">
+                  <img
+                    src="/assets/img/illustrations/man-with-laptop.png"
+                    height={138}
+                    alt="Facilitator workspace illustration"
+                    style={{ maxWidth: "100%", height: "auto", maxHeight: 145 }}
+                  />
                 </div>
               </div>
             </div>
@@ -1098,7 +1092,7 @@ export function FacilitatorInterface({
             <div className="col-lg-4">
               <div className="row g-3 h-100">
                 <div className="col-6">
-                  <div className="card h-100">
+                  <div className="card cs-kpi-card h-100">
                     <div className="card-body p-3">
                       <div className="d-flex align-items-center justify-content-between mb-2">
                         <img
@@ -1116,7 +1110,7 @@ export function FacilitatorInterface({
                   </div>
                 </div>
                 <div className="col-6">
-                  <div className="card h-100">
+                  <div className="card cs-kpi-card h-100">
                     <div className="card-body p-3">
                       <div className="d-flex align-items-center justify-content-between mb-2">
                         <img
@@ -1134,7 +1128,7 @@ export function FacilitatorInterface({
                   </div>
                 </div>
                 <div className="col-6">
-                  <div className="card h-100">
+                  <div className="card cs-kpi-card h-100">
                     <div className="card-body p-3">
                       <div className="d-flex align-items-center justify-content-between mb-2">
                         <img
@@ -1152,7 +1146,7 @@ export function FacilitatorInterface({
                   </div>
                 </div>
                 <div className="col-6">
-                  <div className="card h-100">
+                  <div className="card cs-kpi-card h-100">
                     <div className="card-body p-3">
                       <div className="d-flex align-items-center justify-content-between mb-2">
                         <img
@@ -1176,15 +1170,15 @@ export function FacilitatorInterface({
           {/* 3. Official Asia Pacific College (APC) School Calendar */}
           <ApcSchoolCalendarCard />
 
-          {/* 4. Action Required: Revision Deadlines */}
-          <div className="card">
-            <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+          {/* 4. Unboxed Action Required: Revision Deadlines */}
+          <section className="cs-unboxed-section cs-unboxed-divider">
+            <div className="cs-unboxed-header">
               <h2 className="h5 card-title mb-0">Action Required: Revision Deadlines</h2>
               <span className="badge bg-light text-secondary border tabular-nums">
                 {revisionEvents.length} Pending Action
               </span>
             </div>
-            <div className="card-body">
+            <div className="cs-unboxed-body">
               {revisionEvents.length === 0 ? (
                 <div className="py-4 text-center">
                   <i className="bi bi-check-circle text-success fs-3 d-block mb-2" />
@@ -1244,7 +1238,7 @@ export function FacilitatorInterface({
                 </div>
               )}
             </div>
-          </div>
+          </section>
         </div>
       )}
 
