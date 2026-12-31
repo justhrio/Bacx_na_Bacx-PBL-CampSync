@@ -95,7 +95,7 @@ h6,
   --bs-btn-active-border-color: #112648;
   --bs-btn-disabled-bg: #1b3b6f;
   --bs-btn-disabled-border-color: #1b3b6f;
-  box-shadow: 0 0.125rem 0.25rem 0 rgba(27, 59, 111, 0.32);
+  box-shadow: none;
 }
 
 .btn-outline-primary {
@@ -270,6 +270,7 @@ h6,
   box-shadow: none;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   z-index: 1080;
   transition: width 0.22s ease, transform 0.24s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -828,18 +829,53 @@ h6,
   .layout-menu {
     transform: translateX(-100%);
     width: var(--sneat-menu-collapsed-width);
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      width 0.22s ease,
+      transform 0.22s cubic-bezier(0.4, 0, 0.2, 1),
+      visibility 0s linear 0.22s;
+  }
+
+  .layout-menu:not(.mobile-expanded) .app-brand {
+    justify-content: center;
+    padding: 0 0.5rem;
+  }
+
+  .layout-menu:not(.mobile-expanded) .app-brand-link,
+  .layout-menu:not(.mobile-expanded) .app-brand-text,
+  .layout-menu:not(.mobile-expanded) .menu-header,
+  .layout-menu:not(.mobile-expanded) .menu-label,
+  .layout-menu:not(.mobile-expanded) .menu-badge,
+  .layout-menu:not(.mobile-expanded) .menu-caret,
+  .layout-menu:not(.mobile-expanded) .menu-sub,
+  .layout-menu:not(.mobile-expanded) .menu-footer-text {
+    display: none;
   }
 
   .layout-menu.mobile-icons {
     transform: translateX(0);
     width: var(--sneat-menu-collapsed-width);
+    visibility: visible;
+    pointer-events: auto;
     box-shadow: 0 10px 24px rgba(14, 14, 16, 0.12);
+    transition:
+      width 0.22s ease,
+      transform 0.22s cubic-bezier(0.4, 0, 0.2, 1),
+      visibility 0s linear 0s;
   }
 
   .layout-menu.mobile-expanded {
     transform: translateX(0);
     width: var(--sneat-menu-width);
+    visibility: visible;
+    pointer-events: auto;
     box-shadow: 0 12px 28px rgba(14, 14, 16, 0.16);
+    transition:
+      width 0.22s ease,
+      transform 0.22s cubic-bezier(0.4, 0, 0.2, 1),
+      visibility 0s linear 0s;
   }
 
   .layout-page,
