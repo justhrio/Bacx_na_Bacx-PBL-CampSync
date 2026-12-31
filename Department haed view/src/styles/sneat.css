@@ -500,7 +500,6 @@ h6,
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .menu-link:hover {
@@ -571,7 +570,6 @@ h6,
   font-weight: 400;
   text-align: left;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .menu-sub-link:hover {
@@ -894,15 +892,11 @@ h6,
 
 @media (max-width: 1199.98px) {
   .layout-menu {
-    transform: translateX(-100%);
+    display: none;
+    transform: none;
     width: var(--sneat-menu-collapsed-width);
     overflow: hidden;
-    visibility: hidden;
-    pointer-events: none;
-    transition:
-      width 0.22s ease,
-      transform 0.22s cubic-bezier(0.4, 0, 0.2, 1),
-      visibility 0s linear 0.22s;
+    transition: none;
   }
 
   .layout-menu:not(.mobile-expanded) .app-brand {
@@ -922,27 +916,15 @@ h6,
   }
 
   .layout-menu.mobile-icons {
-    transform: translateX(0);
+    display: flex;
     width: var(--sneat-menu-collapsed-width);
-    visibility: visible;
-    pointer-events: auto;
     box-shadow: none;
-    transition:
-      width 0.22s ease,
-      transform 0.22s cubic-bezier(0.4, 0, 0.2, 1),
-      visibility 0s linear 0s;
   }
 
   .layout-menu.mobile-expanded {
-    transform: translateX(0);
+    display: flex;
     width: var(--sneat-menu-width);
-    visibility: visible;
-    pointer-events: auto;
     box-shadow: none;
-    transition:
-      width 0.22s ease,
-      transform 0.22s cubic-bezier(0.4, 0, 0.2, 1),
-      visibility 0s linear 0s;
   }
 
   .layout-page,
@@ -955,6 +937,10 @@ h6,
     padding-left: var(--sneat-menu-collapsed-width) !important;
   }
 
+  .layout-wrapper.mobile-expanded-open .layout-page {
+    padding-left: var(--sneat-menu-width) !important;
+  }
+
   .container-p-y {
     padding: 1.25rem 1rem 1.5rem;
   }
@@ -965,6 +951,10 @@ h6,
 }
 
 @media (max-width: 767.98px) {
+  .layout-wrapper.mobile-expanded-open .layout-page {
+    padding-left: 0 !important;
+  }
+
   .layout-navbar {
     grid-template-columns: minmax(0, 1fr) auto;
     padding: 0 0.5rem;

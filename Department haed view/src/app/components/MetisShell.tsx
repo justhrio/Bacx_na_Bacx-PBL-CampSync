@@ -310,7 +310,9 @@ export function MetisShell({
     <div
       className={`layout-wrapper layout-content-navbar${
         !isMobileViewport && sidebarCollapsed ? " layout-menu-collapsed" : ""
-      }${isMobileViewport && mobileDrawerMode !== "closed" ? " mobile-rail-open" : ""}`}
+      }${isMobileViewport && mobileDrawerMode === "icons" ? " mobile-rail-open" : ""}${
+        isMobileViewport && mobileDrawerMode === "expanded" ? " mobile-expanded-open" : ""
+      }`}
     >
       <a href="#main-content" className="skip-link">
         Skip to main content
