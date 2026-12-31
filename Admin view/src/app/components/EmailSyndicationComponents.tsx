@@ -789,24 +789,24 @@ export function InstitutionalMailingListView({
                 </div>
               ) : (
                 <div className="table-responsive">
-                  <table className="table table-hover align-middle mb-0">
-                    <thead>
+                  <table className="table table-hover align-middle mb-0 metis-orders-table">
+                    <thead className="table-light">
                       <tr>
-                        <th className="ps-4">Distribution Email</th>
+                        <th>Distribution Email</th>
                         <th>Audience</th>
                         <th>Department</th>
                         <th>Status</th>
-                        <th className="text-end pe-4">Actions</th>
+                        <th className="text-end">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
                       {filteredRecipients.map((rec) => (
                         <tr key={rec.id}>
-                          <td className="ps-4 font-monospace small fw-medium text-heading">
+                          <td className="font-monospace small fw-medium text-heading">
                             {rec.email}
                           </td>
                           <td>
-                            <span className="badge bg-label-primary">
+                            <span className="badge rounded-pill bg-primary">
                               {formatRoleLabel(rec.role)}
                             </span>
                           </td>
@@ -820,7 +820,7 @@ export function InstitutionalMailingListView({
                               {rec.is_active ? "Active" : "Paused"}
                             </span>
                           </td>
-                          <td className="text-end pe-4">
+                          <td className="text-end">
                             <div className="d-inline-flex align-items-center gap-2">
                               <button
                                 type="button"
@@ -865,14 +865,14 @@ export function InstitutionalMailingListView({
               </div>
             ) : (
               <div className="table-responsive">
-                <table className="table table-hover align-middle mb-0">
-                  <thead>
+                <table className="table table-hover align-middle mb-0 metis-orders-table">
+                  <thead className="table-light">
                     <tr>
-                      <th className="ps-4">Event &amp; Subject</th>
+                      <th>Event &amp; Subject</th>
                       <th>Audience</th>
                       <th>Status</th>
                       <th>Timestamp</th>
-                      <th className="text-end pe-4">Actions</th>
+                      <th className="text-end">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -881,7 +881,7 @@ export function InstitutionalMailingListView({
                         d.delivery_provider === "sandbox" || Boolean(d.preview_url);
                       return (
                         <tr key={d.id}>
-                          <td className="ps-4">
+                          <td>
                             <div className="fw-semibold small text-heading">
                               {eventTitleMap[d.proposal_id] || `Event #${d.proposal_id}`}
                             </div>

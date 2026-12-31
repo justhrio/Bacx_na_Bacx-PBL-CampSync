@@ -653,12 +653,12 @@ export function FacilitatorInterface({
   return (
     <MetisShell
       portalLabel="Facilitator Portal"
-      portalBadge="Facilitator"
+      portalBadge="Activity Facilitator"
       navItems={navItems}
       activeNavId={activeNav}
       onSelectNav={(id) => setActiveNav(id as FacilitatorNav)}
-      userName={currentUser?.full_name || "Activity Facilitator"}
-      userEmail={currentUser?.email || ""}
+      userName={currentUser?.full_name || "Der Revelar"}
+      userEmail={currentUser?.email || "sabibomb@gmail.com"}
       userRoleLabel={currentUser?.organization || "Activity Facilitator"}
       onLogout={() => onLogout?.()}
       searchValue={activeNav === "submitted" ? globalSearch : undefined}
@@ -841,7 +841,7 @@ export function FacilitatorInterface({
                           height={32}
                           className="rounded"
                         />
-                        <span className="badge bg-label-success">Endorsed</span>
+                        <span className="badge rounded-pill bg-success">Endorsed</span>
                       </div>
                       <span className="d-block small text-muted mb-1">Approved</span>
                       <div className="h4 mb-0 fw-bold tabular-nums">{approvedCount}</div>
@@ -859,7 +859,7 @@ export function FacilitatorInterface({
                           height={32}
                           className="rounded"
                         />
-                        <span className="badge bg-label-primary">Queue</span>
+                        <span className="badge rounded-pill bg-primary">Queue</span>
                       </div>
                       <span className="d-block small text-muted mb-1">Pending</span>
                       <div className="h4 mb-0 fw-bold tabular-nums">{pendingCount}</div>
@@ -877,7 +877,7 @@ export function FacilitatorInterface({
                           height={32}
                           className="rounded"
                         />
-                        <span className="badge bg-label-warning">Action</span>
+                        <span className="badge rounded-pill bg-warning">Action</span>
                       </div>
                       <span className="d-block small text-muted mb-1">Revisions</span>
                       <div className="h4 mb-0 fw-bold tabular-nums">{revisionEvents.length}</div>
@@ -895,7 +895,7 @@ export function FacilitatorInterface({
                           height={32}
                           className="rounded"
                         />
-                        <span className="badge bg-label-secondary">All</span>
+                        <span className="badge rounded-pill bg-secondary">All</span>
                       </div>
                       <span className="d-block small text-muted mb-1">Total</span>
                       <div className="h4 mb-0 fw-bold tabular-nums">{events.length}</div>
@@ -1523,51 +1523,63 @@ export function FacilitatorInterface({
             </div>
 
             <div className="card">
-              <div className="px-3 px-md-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <div className="cs-tabs" role="tablist" aria-label="Filter proposals by status">
-                  {(
-                    [
-                      ["all", "All", events.length],
-                      ["pending", "Pending", pendingCount],
-                      ["revision", "Needs Revision", revisionEvents.length],
-                      ["approved", "Approved", approvedCount],
-                      ["rejected", "Rejected", rejectedCount],
-                    ] as const
-                  ).map(([key, label, count]) => {
-                    const active = submittedFilter === key;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setSubmittedFilter(key)}
-                        className={`cs-tab-btn${active ? " active" : ""}`}
-                      >
-                        <span>{label}</span>
-                        <span className="cs-tab-count">{count}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+              <div className="card-header">
+                <div className="row align-items-center g-2">
+                  <div className="col">
+                    <h2 className="h5 card-title mb-0">Submitted Proposals</h2>
+                  </div>
+                  <div className="col-auto">
+                    <div className="d-flex flex-wrap align-items-center gap-2">
+                      <div className="position-relative">
+                        <input
+                          type="search"
+                          value={globalSearch}
+                          onChange={(e) => setGlobalSearch(e.target.value)}
+                          placeholder="Search proposals..."
+                          className="form-control form-control-sm pe-4"
+                          style={{ width: 200 }}
+                        />
+                        <i className="bi bi-search position-absolute top-50 end-0 translate-middle-y me-2 text-muted small" />
+                      </div>
 
-                <div className="d-flex flex-wrap align-items-center gap-2 py-2">
-                  <select
-                    aria-label="Sort submitted proposals"
-                    value={submittedSort}
-                    onChange={(e) =>
-                      setSubmittedSort(e.target.value as "newest" | "event_date" | "title")
-                    }
-                    className="form-select form-select-sm"
-                    style={{ width: "auto", minWidth: 155 }}
-                  >
-                    <option value="newest">Sort: Newest</option>
-                    <option value="event_date">Sort: Event Date</option>
-                    <option value="title">Sort: Title (A–Z)</option>
-                  </select>
-                  <span className="small text-muted tabular-nums">
-                    {filteredSubmitted.length} of {events.length}
-                  </span>
+                      <select
+                        aria-label="Filter proposals by status"
+                        value={submittedFilter}
+                        onChange={(e) =>
+                          setSubmittedFilter(
+                            e.target.value as
+                              | "all"
+                              | "pending"
+                              | "revision"
+                              | "approved"
+                              | "rejected"
+                          )
+                        }
+                        className="form-select form-select-sm"
+                        style={{ width: 165 }}
+                      >
+                        <option value="all">All Status ({events.length})</option>
+                        <option value="pending">Pending ({pendingCount})</option>
+                        <option value="revision">Needs Revision ({revisionEvents.length})</option>
+                        <option value="approved">Approved ({approvedCount})</option>
+                        <option value="rejected">Rejected ({rejectedCount})</option>
+                      </select>
+
+                      <select
+                        aria-label="Sort submitted proposals"
+                        value={submittedSort}
+                        onChange={(e) =>
+                          setSubmittedSort(e.target.value as "newest" | "event_date" | "title")
+                        }
+                        className="form-select form-select-sm"
+                        style={{ width: 155 }}
+                      >
+                        <option value="newest">Sort: Newest</option>
+                        <option value="event_date">Sort: Event Date</option>
+                        <option value="title">Sort: Title (A–Z)</option>
+                      </select>
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -1582,7 +1594,7 @@ export function FacilitatorInterface({
                     <p className="small text-muted mb-3">
                       {events.length === 0
                         ? "Attach your signed Activity Proposal Form to submit your first event."
-                        : "Switch status tabs or clear the search bar to see other submissions."}
+                        : "Adjust the status filter or clear the search bar to see other submissions."}
                     </p>
                     <button
                       type="button"
@@ -1597,15 +1609,15 @@ export function FacilitatorInterface({
                   </div>
                 ) : (
                   <div className="table-responsive">
-                    <table className="table table-hover align-middle mb-0">
-                      <thead>
+                    <table className="table table-hover align-middle mb-0 metis-orders-table">
+                      <thead className="table-light">
                         <tr>
-                          <th className="ps-4">Proposal</th>
+                          <th>Proposal #</th>
                           <th>Schedule &amp; Venue</th>
                           <th>Submitted Files</th>
                           <th>Routing</th>
                           <th>Status</th>
-                          <th className="text-end pe-4">Actions</th>
+                          <th className="text-end">Actions</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1624,21 +1636,12 @@ export function FacilitatorInterface({
                               className={isSelected ? "table-active" : undefined}
                               style={{ cursor: "pointer" }}
                             >
-                              <td className="ps-4">
-                                <div className="d-flex align-items-baseline gap-2">
-                                  <span className="fw-semibold small text-heading">
-                                    {item.title}
-                                  </span>
-                                  <span
-                                    className="font-monospace text-muted"
-                                    style={{ fontSize: "0.72rem" }}
-                                  >
-                                    #{item.event_id}
-                                  </span>
-                                </div>
-                                <div className="text-muted" style={{ fontSize: "0.78rem" }}>
-                                  {item.organization || "Student Organization"}
-                                </div>
+                              <td>
+                                <div className="fw-medium text-heading">{item.title}</div>
+                                <small className="text-muted">
+                                  <span className="font-monospace">ID: #{item.event_id}</span>{" "}
+                                  &middot; {item.organization || "Student Organization"}
+                                </small>
                               </td>
                               <td className="small">
                                 <div className="fw-medium text-heading tabular-nums">
@@ -1691,8 +1694,10 @@ export function FacilitatorInterface({
                                   <span className="small text-muted">No files</span>
                                 )}
                               </td>
-                              <td className="small text-muted text-nowrap">
-                                {routing === "with_budget" ? "With-Budget" : "No-Budget"}
+                              <td className="text-nowrap">
+                                <span className="badge rounded-pill bg-secondary">
+                                  {routing === "with_budget" ? "With-Budget" : "No-Budget"}
+                                </span>
                               </td>
                               <td>
                                 <StatusBadge status={item.status} />

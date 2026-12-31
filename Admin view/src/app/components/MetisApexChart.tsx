@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import ApexCharts, { type ApexOptions } from "apexcharts";
 
 export interface MetisApexChartProps {
@@ -7,13 +7,31 @@ export interface MetisApexChartProps {
   className?: string;
 }
 
+function isDarkThemeActive(): boolean {
+  if (typeof document === "undefined") return false;
+  return document.documentElement.getAttribute("data-bs-theme") === "dark";
+}
+
 export function MetisApexChart({
   options,
   height = 280,
   className = "",
 }: MetisApexChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const [dark, setDark] = useState<boolean>(isDarkThemeActive);
   const serialized = JSON.stringify(options);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const observer = new MutationObserver(() => {
+      setDark(isDarkThemeActive());
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-bs-theme"],
+    });
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -21,13 +39,20 @@ export function MetisApexChart({
 
     const mergedOptions: ApexOptions = {
       ...options,
+      theme: { mode: dark ? "dark" : "light", ...options.theme },
       chart: {
-        fontFamily: '"Inter Variable", Inter, -apple-system, BlinkMacSystemFont, sans-serif',
+        fontFamily: '"Public Sans", -apple-system, BlinkMacSystemFont, sans-serif',
+        background: "transparent",
+        foreColor: dark ? "#a1a1aa" : "#566a7f",
         toolbar: { show: false },
-        animations: { enabled: true, speed: 350 },
+        animations: { enabled: true, speed: 300 },
         ...options.chart,
         width: "100%",
         height,
+      },
+      grid: {
+        ...options.grid,
+        borderColor: dark ? "#27272a" : "#dfe3ea",
       },
     };
 
@@ -38,7 +63,7 @@ export function MetisApexChart({
       chart.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serialized, height]);
+  }, [serialized, height, dark]);
 
   return (
     <div

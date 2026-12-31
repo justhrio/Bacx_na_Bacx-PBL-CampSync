@@ -658,7 +658,7 @@ function DeptHomeView({
                       height={32}
                       className="rounded"
                     />
-                    <span className="badge bg-label-primary">Queue</span>
+                    <span className="badge rounded-pill bg-primary">Queue</span>
                   </div>
                   <span className="d-block small text-muted mb-1">Pending Review</span>
                   <div className="h4 mb-0 fw-bold tabular-nums">{pendingEvents.length}</div>
@@ -676,7 +676,7 @@ function DeptHomeView({
                       height={32}
                       className="rounded"
                     />
-                    <span className="badge bg-label-danger">Urgent</span>
+                    <span className="badge rounded-pill bg-danger">Urgent</span>
                   </div>
                   <span className="d-block small text-muted mb-1">P1 Urgent</span>
                   <div className="h4 mb-0 fw-bold tabular-nums text-danger">{p1Count}</div>
@@ -694,7 +694,7 @@ function DeptHomeView({
                       height={32}
                       className="rounded"
                     />
-                    <span className="badge bg-label-success">Endorsed</span>
+                    <span className="badge rounded-pill bg-success">Endorsed</span>
                   </div>
                   <span className="d-block small text-muted mb-1">Approved</span>
                   <div className="h4 mb-0 fw-bold tabular-nums">{approvedCount}</div>
@@ -712,7 +712,7 @@ function DeptHomeView({
                       height={32}
                       className="rounded"
                     />
-                    <span className="badge bg-label-info">Live</span>
+                    <span className="badge rounded-pill bg-info">Live</span>
                   </div>
                   <span className="d-block small text-muted mb-1">Active Surveys</span>
                   <div className="h4 mb-0 fw-bold tabular-nums">{activeSurveysCount}</div>
@@ -1272,64 +1272,63 @@ function ProposalApprovalsView({
     );
   }
 
-  // QUEUE TABLE MODE (Metis orders.html style)
   return (
     <div className="card">
-      <div className="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <div className="d-flex flex-wrap align-items-center gap-2">
-          <div className="btn-group btn-group-sm" role="group">
-            <button
-              type="button"
-              onClick={() => setStatusFilter("PENDING")}
-              className={`btn ${
-                statusFilter === "PENDING" ? "btn-primary" : "btn-outline-secondary"
-              }`}
-            >
-              Pending ({pendingOnly.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setStatusFilter("ALL")}
-              className={`btn ${statusFilter === "ALL" ? "btn-primary" : "btn-outline-secondary"}`}
-            >
-              All ({events.length})
-            </button>
+      <div className="card-header">
+        <div className="row align-items-center g-2">
+          <div className="col">
+            <h2 className="h5 card-title mb-0">
+              Proposal Approvals{" "}
+              <span className="metis-notif-badge ms-1">{pendingOnly.length}</span>
+            </h2>
           </div>
-
-          <div className="btn-group btn-group-sm" role="group" aria-label="Priority tier filter">
-            {(["ALL", "P1", "P2", "P3"] as const).map((tier) => (
-              <button
-                key={tier}
-                type="button"
-                onClick={() => setTierFilter(tier)}
-                className={`btn ${
-                  tierFilter === tier ? "btn-primary" : "btn-outline-secondary"
-                }`}
+          <div className="col-auto">
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              <select
+                aria-label="Filter proposals by status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as "PENDING" | "ALL")}
+                className="form-select form-select-sm"
+                style={{ width: 150 }}
               >
-                {tier}
+                <option value="PENDING">Pending ({pendingOnly.length})</option>
+                <option value="ALL">All Status ({events.length})</option>
+              </select>
+
+              <select
+                aria-label="Filter proposals by priority tier"
+                value={tierFilter}
+                onChange={(e) => setTierFilter(e.target.value as "ALL" | "P1" | "P2" | "P3")}
+                className="form-select form-select-sm"
+                style={{ width: 130 }}
+              >
+                <option value="ALL">All Tiers</option>
+                <option value="P1">P1 Urgent</option>
+                <option value="P2">P2 Standard</option>
+                <option value="P3">P3 Advance</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={handleRunBatchTriage}
+                disabled={triageLoading || events.length === 0}
+                className="btn btn-sm btn-outline-primary"
+              >
+                {triageLoading ? (
+                  <>
+                    <span className="spinner-border spinner-border-sm me-1" />
+                    Sorting...
+                  </>
+                ) : (
+                  <>
+                    <i className="bi bi-funnel me-1" aria-hidden="true" />
+                    Run Priority Queueing
+                  </>
+                )}
               </button>
-            ))}
+            </div>
           </div>
         </div>
-
-        <button
-          type="button"
-          onClick={handleRunBatchTriage}
-          disabled={triageLoading || events.length === 0}
-          className="btn btn-sm btn-outline-primary"
-        >
-          {triageLoading ? (
-            <>
-              <span className="spinner-border spinner-border-sm me-1" />
-              Sorting...
-            </>
-          ) : (
-            <>
-              <i className="bi bi-funnel me-1" aria-hidden="true" />
-              Run Priority Queueing
-            </>
-          )}
-        </button>
       </div>
 
       {triageError && (
@@ -1351,14 +1350,15 @@ function ProposalApprovalsView({
           </div>
         ) : (
           <div className="table-responsive">
-            <table className="table table-hover align-middle mb-0">
+            <table className="table table-hover align-middle mb-0 metis-orders-table">
               <thead className="table-light">
                 <tr>
-                  <th>Event Proposal</th>
-                  <th>Schedule &amp; Venue</th>
+                  <th>Proposal #</th>
+                  <th>Organization &amp; Venue</th>
                   <th>Routing</th>
                   <th>Priority</th>
                   <th>Status</th>
+                  <th>Date</th>
                   <th className="text-end">Action</th>
                 </tr>
               </thead>
@@ -1373,23 +1373,20 @@ function ProposalApprovalsView({
                       onClick={() => setInspectingEventId(item.event_id)}
                     >
                       <td>
-                        <div className="fw-semibold small">{item.title}</div>
-                        <div className="text-muted" style={{ fontSize: "0.75rem" }}>
-                          {item.organization || "Student Organization"}
-                        </div>
-                      </td>
-                      <td className="small">
-                        <div>
-                          {formatEventDateDisplay(item.event_date)}{" "}
-                          <span className="text-muted">({leadTimeLabel(item.event_date)})</span>
-                        </div>
-                        <div className="text-muted" style={{ fontSize: "0.75rem" }}>
-                          {item.venue || "No venue"}
-                          {item.proposed_attendees ? ` · ${item.proposed_attendees} attendees` : ""}
-                        </div>
+                        <div className="fw-medium text-heading">{item.title}</div>
+                        <small className="text-muted font-monospace">ID: #{item.event_id}</small>
                       </td>
                       <td>
-                        <span className="badge bg-light text-secondary border">
+                        <div className="fw-medium small text-heading">
+                          {item.organization || "Student Organization"}
+                        </div>
+                        <small className="text-muted">
+                          {item.venue || "No venue"}
+                          {item.proposed_attendees ? ` · ${item.proposed_attendees} attendees` : ""}
+                        </small>
+                      </td>
+                      <td>
+                        <span className="badge rounded-pill bg-secondary">
                           {routing === "with_budget" ? "With-Budget" : "No-Budget"}
                         </span>
                       </td>
@@ -1401,6 +1398,12 @@ function ProposalApprovalsView({
                       </td>
                       <td>
                         <StatusBadge status={item.status} />
+                      </td>
+                      <td className="small text-nowrap">
+                        <div className="tabular-nums text-heading">
+                          {formatEventDateDisplay(item.event_date)}
+                        </div>
+                        <small className="text-muted">{leadTimeLabel(item.event_date)}</small>
                       </td>
                       <td className="text-end">
                         <button
@@ -2361,7 +2364,7 @@ function EventReportsView({
             <div className="p-5 text-center text-muted small">No events recorded yet.</div>
           ) : (
             <div className="table-responsive">
-              <table className="table table-hover align-middle mb-0">
+              <table className="table table-hover align-middle mb-0 metis-orders-table">
                 <thead className="table-light">
                   <tr>
                     <th>Event</th>
