@@ -35,7 +35,7 @@
   --bs-link-hover-color: #142d57;
 
   --sneat-menu-width: 15.5rem;
-  --sneat-menu-collapsed-width: 4.5rem;
+  --sneat-menu-collapsed-width: 4.25rem;
   --sneat-navbar-height: 54px;
   --sneat-paper-bg: #ffffff;
   --sneat-card-shadow: none;
@@ -309,11 +309,13 @@ h6,
   white-space: nowrap;
 }
 
-.layout-wrapper.layout-menu-collapsed .layout-menu .app-brand {
+.layout-wrapper.layout-menu-collapsed .layout-menu .app-brand,
+.layout-menu.mobile-icons .app-brand {
   justify-content: center;
   padding: 0 0.5rem;
 }
 
+.layout-wrapper.layout-menu-collapsed .layout-menu .app-brand-link,
 .layout-wrapper.layout-menu-collapsed .layout-menu .app-brand-text,
 .layout-wrapper.layout-menu-collapsed .layout-menu .menu-header,
 .layout-wrapper.layout-menu-collapsed .layout-menu .menu-label,
@@ -321,13 +323,37 @@ h6,
 .layout-wrapper.layout-menu-collapsed .layout-menu .menu-caret,
 .layout-wrapper.layout-menu-collapsed .layout-menu .menu-sub,
 .layout-wrapper.layout-menu-collapsed .layout-menu .menu-footer-text,
-.layout-wrapper.layout-menu-collapsed .layout-menu .sidebar-collapse-btn {
+.layout-menu.mobile-icons .app-brand-link,
+.layout-menu.mobile-icons .app-brand-text,
+.layout-menu.mobile-icons .menu-header,
+.layout-menu.mobile-icons .menu-label,
+.layout-menu.mobile-icons .menu-badge,
+.layout-menu.mobile-icons .menu-caret,
+.layout-menu.mobile-icons .menu-sub,
+.layout-menu.mobile-icons .menu-footer-text {
   display: none;
 }
 
+.layout-menu .menu-badge-rail {
+  display: none;
+}
+
+.layout-wrapper.layout-menu-collapsed .layout-menu .menu-badge-rail,
+.layout-menu.mobile-icons .menu-badge-rail {
+  display: inline-flex;
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  min-width: 1.05rem;
+  height: 1.05rem;
+  padding: 0 0.25rem;
+  font-size: 0.625rem;
+  line-height: 1;
+}
+
 .sidebar-collapse-btn {
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   padding: 0;
   border: 0;
   border-radius: 6px;
@@ -496,9 +522,13 @@ h6,
   font-weight: 600;
 }
 
-.layout-wrapper.layout-menu-collapsed .layout-menu .menu-link {
+.layout-wrapper.layout-menu-collapsed .layout-menu .menu-link,
+.layout-menu.mobile-icons .menu-link {
+  position: relative;
   justify-content: center;
   padding-inline: 0.5rem;
+  width: calc(100% - 0.75rem);
+  margin: 0 0.375rem;
 }
 
 .menu-footer {
@@ -797,12 +827,19 @@ h6,
 @media (max-width: 1199.98px) {
   .layout-menu {
     transform: translateX(-100%);
-    width: var(--sneat-menu-width) !important;
+    width: var(--sneat-menu-collapsed-width);
   }
 
-  .layout-menu.show {
+  .layout-menu.mobile-icons {
     transform: translateX(0);
-    box-shadow: 0 12px 28px rgba(14, 14, 16, 0.14);
+    width: var(--sneat-menu-collapsed-width);
+    box-shadow: 0 10px 24px rgba(14, 14, 16, 0.12);
+  }
+
+  .layout-menu.mobile-expanded {
+    transform: translateX(0);
+    width: var(--sneat-menu-width);
+    box-shadow: 0 12px 28px rgba(14, 14, 16, 0.16);
   }
 
   .layout-page,
