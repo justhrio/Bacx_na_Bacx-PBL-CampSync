@@ -155,6 +155,8 @@ export function MetisShell({
 
   useEffect(() => {
     document.documentElement.setAttribute("data-bs-theme", theme);
+    document.documentElement.classList.toggle("dark-style", theme === "dark");
+    document.documentElement.classList.toggle("light-style", theme !== "dark");
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {
@@ -163,15 +165,15 @@ export function MetisShell({
   }, [theme]);
 
   useEffect(() => {
-    const handleResize = () => {
-      const mobile = window.innerWidth < 1200;
-      setIsMobileViewport(mobile);
-      if (!mobile) {
-        setMobileDrawerMode("closed");
-      }
+    const mq = window.matchMedia("(max-width: 1199.98px)");
+    const syncViewport = (matches: boolean) => {
+      setIsMobileViewport(matches);
+      setMobileDrawerMode("closed");
     };
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
+    syncViewport(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => syncViewport(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
   }, []);
 
   useEffect(() => {
